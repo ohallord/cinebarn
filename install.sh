@@ -13,11 +13,29 @@ if [ ! -f "main.py" ] || [ ! -d "media_manager" ]; then
 fi
 
 SERVICE_NAME="media-manager-watcher"
-SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
-PYTHON_BIN=$(which python3)
+SERVICE_FILE="${MM_UNIT_FILE:-/etc/systemd/system/${SERVICE_NAME}.service}"
+# The unit must run under the repo venv (system python lacks the deps). Order:
+# MM_PYTHON_BIN override, then ./.venv/bin/python3, then python3 on PATH.
+if [ -n "${MM_PYTHON_BIN:-}" ]; then
+    PYTHON_BIN="${MM_PYTHON_BIN}"
+elif [ -x "${PROJECT_DIR}/.venv/bin/python3" ]; then
+    PYTHON_BIN="${PROJECT_DIR}/.venv/bin/python3"
+else
+    PYTHON_BIN=$(which python3)
+fi
 USER=$(whoami)
 
-ENV_FILE="/etc/media-manager/watcher.env"
+ENV_FILE="${MM_ENV_FILE:-/etc/media-manager/watcher.env}"
+
+# Optional: point the watcher at the same SQLite file as the web app (set to the
+# web app's DB_PATH, an absolute path) instead of the checkout's media_manager/media.db.
+DB_PATH_LINE=""
+if [ -n "${MM_DB_PATH:-}" ]; then
+    case "${MM_DB_PATH}" in
+        /*) DB_PATH_LINE="Environment=DB_PATH=${MM_DB_PATH}" ;;
+        *) echo "Error: MM_DB_PATH must be an absolute path (got '${MM_DB_PATH}')."; exit 1 ;;
+    esac
+fi
 
 echo "Installing Media Manager Watcher as a systemd service..."
 
@@ -49,6 +67,7 @@ ExecStart=${PYTHON_BIN} main.py watch
 Environment=WATCHER_HEARTBEAT_URL=http://127.0.0.1:18088/api/v1/watcher/heartbeat
 EnvironmentFile=${ENV_FILE}
 Environment=WATCHER_HEARTBEAT_TLS_VERIFY=false
+${DB_PATH_LINE}
 Restart=always
 RestartSec=10
 StandardOutput=append:${PROJECT_DIR}/media_manager.log

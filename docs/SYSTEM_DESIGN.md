@@ -90,7 +90,7 @@ flowchart LR
 
 Run the automated test suite via the isolated-DB wrapper - **never** `python3 main.py test`,
 `python3 -m unittest discover`, or a bare `coverage run` directly. On a checkout that also
-runs the watcher, the default `DB_PATH` is the live database, and the wrapper points the
+runs the watcher (unless it was installed with `MM_DB_PATH`), the default `DB_PATH` is the live database, and the wrapper points the
 tests at a throwaway SQLite file instead:
 ```bash
 bash scripts/run_tests.sh              # run the suite
@@ -199,8 +199,13 @@ flowchart TD
   (`search_now`). Failures use `showToast` rather than `alert()`. My Requests
   joins `/download-queue` by title so in-progress grabs show a percent.
 - Inventory `DELETE /items/{id}` and `POST /duplicates/delete-worse` return
-  409 when `volume_is_healthy` is false (empty/unmounted volume), matching
-  the watcher purge safety rule.
+  409 when the volume is unhealthy (empty/unmounted), matching the watcher
+  purge safety rule. The check runs on `quality.resolve_volume(item.path)`
+  (longest configured media root, else the mount point), never on the stored
+  `storage_volume`, which older mover/watcher rows carry wrongly as `/media`.
+  `process_file` resolves the volume the same way when none is passed.
+  `main.py fix-storage-volumes` backfills stored values (dry run; `--apply`
+  writes).
 
 ---
 
@@ -344,8 +349,9 @@ flowchart TD
 - Downloads Radarr/Sonarr queue rows can **remove**, **retry** (warning/error),
   or **search now**.
 - Admin and Logs show a **watcher heartbeat**. The host watcher POSTs
-  `/api/v1/watcher/heartbeat` into the Kubernetes-hosted database (checkout SQLite is a
-  different file than `/config/media.db`). Default URL is the host NodePort
+  `/api/v1/watcher/heartbeat` into the web app's database. Liveness goes over HTTP so it
+  works even when the watcher uses a different `DB_PATH` than the web app; to share one
+  SQLite file, install with `MM_DB_PATH` set to the web app's `DB_PATH`. Default URL is the host NodePort
   `http://127.0.0.1:18088/...` because `media.local` does not resolve here.
   `WATCHER_HEARTBEAT_TOKEN` has no default: the endpoint returns 503 until it is
   set on the web app, and the watcher skips the HTTP beat until it is set there.
@@ -462,10 +468,37 @@ flowchart TD
 ---
 
 ### Duplicate groups
-`quality.update_duplicate_groups` groups by `media_type:title` (plus
-`SxxEyy` for TV), keeps the highest `quality_score` as `best_media_id`, and
+`quality.update_duplicate_groups` groups movies by `movie:title`. TV groups by
+`tv:<series>:SxxEyy`, where `quality.tv_series_name` takes the series from the
+show folder above `Season N/`/`Specials/`, else the `Show - 4x02 - ...` filename
+prefix, else the guessit title. `MediaItem.title` is the *episode* title for
+files in season folders, so keying TV on it split one episode's copies and
+merged different shows sharing an episode title ("Episode 2"). The series key
+is lowercased and punctuation-folded but keeps years/country tags, so
+`Hostage (2023)` and `Hostage (2025)` never merge (a missed duplicate is safe;
+a false one can delete the wrong file). Each run deletes every group whose key
+no longer has duplicates and unlinks singleton items. It keeps the highest `quality_score` as `best_media_id`, and
 flushes a new `DuplicateGroup` before linking items so they get its id on the
 same run (`tests/test_duplicate_group_first_link.py`).
+
+**Delete-Worse selection** (`quality.plan_duplicate_group`, used by
+`GET /duplicates` recommendations, `POST /duplicates/delete-worse` and
+`main.py dedupe-preview`): the keeper is an organized copy (inside a
+show/season/movie folder) over a loose file in the volume root or a `MEDIA_DIRECTORIES` root (mover-indexed rows can carry `storage_volume=/media`), even when the
+loose file scored higher; otherwise the highest `quality_score`. It never
+deletes a multi-episode file (`1x01-02`, `S01E01-E02`, or a guessit episode
+list: it also holds the next episode) or an item mid transcode swap
+(`swap_locked_sync`). `delete-worse?dry_run=true` returns `would_delete`,
+`would_keep`, `skipped` and `would_free_bytes` and deletes nothing.
+Nothing deletes duplicates automatically; `daily_duplicate_checker` only regroups.
+
+**Mover and TV**: `mover.move_if_better` matches an existing TV copy on the
+same series key + season + episode (not `MediaItem.title`, which is the
+episode title for season-folder files; matching on it made every new copy
+`NEW_MEDIA` and dropped it loose into the volume root). A TV file goes into
+the series' season folder: an existing copy's (or same-season sibling's)
+folder, else a show folder in `dest_dir` with the same series key, else
+`<dest_dir>/<Series>/Season N/`. The mover never deletes the old copy.
 
 ## 14. Library Cleanup Wizard
 
