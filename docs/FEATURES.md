@@ -10,15 +10,17 @@ The logo (`media_manager/web/static/img/logo.svg`) is three spines on a shelf: t
 
 ## Media inventory and search
 
-Scans all mounted media directories into SQLite/PostgreSQL, extracting technical metadata (resolution, audio codecs, channels, bitrate, size, creation date) with instant real-time search. Unified Search (local + Radarr/Sonarr) time-boxes remote lookup and TMDb card enrichment so a broad query like "batman" returns JSON instead of a gateway HTML error.
+Scans all mounted media directories into SQLite/PostgreSQL, extracting technical metadata (resolution, audio codecs, channels, bitrate, size, creation date) with instant real-time search. Unified Search (local + Radarr/Sonarr) time-boxes remote lookup and TMDb card enrichment so a broad query like "batman" returns JSON instead of a gateway HTML error. Remote results are hidden only when they are the same title as an owned item (matched by tmdbId/tvdbId, else exact normalized title), so owning "Dune" still shows "Dune: Part Two".
 
 ## Duplicate detection
 
-Groups duplicate media files, ranks them by quality score (4K > 1080p, Atmos > TrueHD > DTS, bitrate tie-breaker), and highlights the best version.
+Groups duplicate media files, ranks them by quality score (4K > 1080p, Atmos > TrueHD > DTS, bitrate tie-breaker), and highlights the best version. Delete-Worse keeps an organized season/movie-folder copy over a loose library-root file, never deletes a multi-episode file, and has a dry run (`delete-worse?dry_run=true`).
+
+TV episodes are matched by show (from the show folder or the `Show - 1x02` filename) plus season and episode, so a loose download and the library copy group together, and different shows that share an episode title do not.
 
 ## Quality-based file mover
 
-Monitors source directories for new files. Verifies copy file size matching (`[COPY_VERIFIED]`) before safely truncating source files (`[SOURCE_TRUNCATED]`).
+Monitors source directories for new files. Verifies copy file size matching (`[COPY_VERIFIED]`) before safely truncating source files (`[SOURCE_TRUNCATED]`). TV episodes are matched against the library by series + season + episode and copied into the show's season folder (`Show/Season N/`), never loose into the library root.
 
 ## Live log viewer and audit trail
 
@@ -52,7 +54,7 @@ TMDb-powered "popular right now" discovery for movies/TV, independent of release
 
 ## Title detail with similar and recommended titles
 
-Click any poster/title (Search, Coming Soon, Trending, Calendar) for a full detail view with a "More Like This" row for further discovery. Movies that belong to a TMDb collection also show the whole collection with how many you own (e.g. "you own 4 of 9").
+Click any poster/title (Search, Coming Soon, Trending, Calendar) for a full detail view with a "More Like This" row for further discovery. Movies that belong to a TMDb collection also show the whole collection with how many you own (e.g. "you own 4 of 9"). The sheet closes on the phone back swipe, Escape, the close button, a backdrop tap and any route change, and locks background scroll while open.
 
 ## Disk space monitoring
 
@@ -99,6 +101,8 @@ python3 main.py scan              # Scan all MEDIA_DIRECTORIES into the inventor
 python3 main.py sync-metadata     # Refresh cached TMDb metadata/cast/trailers
 python3 main.py sync-playback     # Pull play counts/last-played from Plex/Emby/Jellyfin
 python3 main.py redownload-empty  # Preview re-downloading 0-byte library files (--yes to trigger)
+python3 main.py dedupe-preview    # Print the Delete-Worse keep/delete plan per duplicate group (deletes nothing)
+python3 main.py fix-storage-volumes    # Re-resolve each row's storage volume from its path (dry run; --apply writes)
 python3 main.py transcode-worker  # Host H.265 NVENC worker (normally runs as media-manager-transcoder.service)
 bash scripts/fix_permissions.sh    # Report root-owned library files (sudo ... --apply to give them back to the media user)
 bash scripts/run_tests.sh         # Run the automated test suite (isolated DB)

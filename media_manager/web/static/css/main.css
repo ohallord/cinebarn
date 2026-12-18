@@ -1645,12 +1645,19 @@ body {
         gap: 0.65rem;
     }
 
-    .filter-bar .search-input {
-        font-size: 0.88rem;
-    }
-
     .select-input {
         width: 100%;
+    }
+
+    /* 16px minimum stops iOS Safari zooming the page on focus. */
+    input:not([type=checkbox]):not([type=radio]),
+    select,
+    textarea,
+    .search-input,
+    .select-input,
+    .modern-search-field,
+    .filter-bar .search-input {
+        font-size: 16px !important;
     }
 
     .inventory-grid,
@@ -1710,7 +1717,6 @@ body {
 
     .modern-search-field {
         width: 100%;
-        font-size: 0.95rem;
     }
 
     .search-submit-btn {
@@ -1816,21 +1822,6 @@ body {
         flex-direction: column;
     }
 
-    /* My Requests Mobile Layout */
-    .my-request-card {
-        gap: 0.75rem;
-        padding: 0.85rem;
-    }
-
-    .my-request-poster {
-        width: 75px;
-        height: 112px;
-    }
-
-    .my-request-content h4 {
-        font-size: 1rem;
-    }
-
     .downloads-dashboard-grid {
         grid-template-columns: 1fr !important;
         gap: 1rem !important;
@@ -1891,12 +1882,6 @@ body {
     }
 
     .playback-scroll { max-width: 100%; }
-    .playback-scroll table { table-layout: fixed; width: 100% !important; }
-    .playback-scroll th,
-    .playback-scroll td {
-        white-space: normal !important;
-        overflow-wrap: anywhere;
-    }
 
     .integration-row { flex-wrap: wrap; min-width: 0; }
 
@@ -1953,32 +1938,6 @@ body {
         font-size: 0.85rem;
     }
 
-    .my-request-card {
-        gap: 0.6rem;
-    }
-
-    .my-request-poster {
-        width: 65px;
-        height: 98px;
-    }
-}
-
-/* ==========================================================================
-   My Requests & Detail Modal Base Rules
-   ========================================================================== */
-.my-request-card {
-    display: flex;
-    gap: 1rem;
-    align-items: flex-start;
-}
-
-.my-request-poster {
-    width: 90px;
-    height: 135px;
-    object-fit: cover;
-    border-radius: var(--radius-md);
-    flex-shrink: 0;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
 }
 
 #toast-stack {
@@ -2032,5 +1991,36 @@ body {
     word-break: break-all;
 }
 
-
-
+/* Playback table: stacked cards on phones (labels come from td[data-label]) */
+@media (max-width: 600px) {
+    .playback-scroll { max-height: none; overflow: visible; }
+    .playback-table, .playback-table tbody { display: block; width: 100% !important; }
+    .playback-table thead { display: none; }
+    .playback-table tr {
+        display: block;
+        margin-bottom: 0.75rem;
+        padding: 0.5rem 0.75rem;
+        border: 1px solid var(--border-color) !important;
+        border-radius: var(--radius-md);
+        background: var(--bg-secondary);
+    }
+    .playback-table td {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 1rem;
+        padding: 0.3rem 0 !important;
+        text-align: right;
+        white-space: normal;
+        overflow-wrap: break-word;
+        word-break: normal;
+    }
+    .playback-table td::before {
+        content: attr(data-label);
+        flex-shrink: 0;
+        color: var(--text-secondary);
+        font-size: 0.75rem;
+        text-align: left;
+    }
+    .playback-table td .badge { white-space: nowrap; }
+}
