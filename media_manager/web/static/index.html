@@ -211,6 +211,7 @@
                 <div class="more-group">
                     <h3 class="more-group-title">Account</h3>
                     <div class="more-list">
+                        <a href="#account" class="more-row more-chevron" id="more-account">Account</a>
                         <div class="more-row">
                             <span>Theme</span>
                             <div class="more-theme-pills">
@@ -276,14 +277,14 @@
                         <span class="pulse-dot"></span> Local & Integration Search
                     </div>
                     <h2 class="search-hero-title">Discover & Add Media</h2>
-                    <p class="search-hero-subtitle">Smart local-first search. Instantly queries your library, Radarr (Movies), or Sonarr (TV Shows).</p>
+                    <p class="search-hero-subtitle">Smart local-first search. Instantly checks your library, then finds movies and TV shows you can request.</p>
                     
                     <div class="search-tabs-pills">
-                        <button class="search-pill-btn search-type-tab-btn active" data-search-type="movie" id="search-tab-movie" aria-label="Movie (Radarr)">
-                            <span>🎬</span> <span class="search-pill-label">Movie (Radarr)</span>
+                        <button class="search-pill-btn search-type-tab-btn active" data-search-type="movie" id="search-tab-movie" aria-label="Movie">
+                            <span>🎬</span> <span class="search-pill-label">Movie</span>
                         </button>
-                        <button class="search-pill-btn search-type-tab-btn" data-search-type="tv" id="search-tab-tv" aria-label="TV Show (Sonarr)">
-                            <span>📺</span> <span class="search-pill-label">TV Show (Sonarr)</span>
+                        <button class="search-pill-btn search-type-tab-btn" data-search-type="tv" id="search-tab-tv" aria-label="TV Show">
+                            <span>📺</span> <span class="search-pill-label">TV Show</span>
                         </button>
                     </div>
 
@@ -407,6 +408,39 @@
                 </div>
             </section>
 
+            <section id="view-account" class="view-section">
+                <div class="search-hero-card">
+                    <h2 class="search-hero-title">Account</h2>
+                </div>
+                <div class="account-page">
+                    <div class="section-card account-card">
+                        <h3>Profile</h3>
+                        <p>Username: <strong id="account-username"></strong></p>
+                    </div>
+                    <div class="section-card account-card">
+                        <h3>Password</h3>
+                        <p class="muted">Changing it signs out your other devices.</p>
+                        <button type="button" class="btn btn-secondary" id="account-change-password">Change password</button>
+                    </div>
+                    <div class="section-card account-card">
+                        <h3>Notifications</h3>
+                        <p class="muted">The email-me-when-ready switch lives on <a href="#my-requests">Requests</a>.</p>
+                    </div>
+                    <div class="section-card account-card mobile-only" id="account-theme-card">
+                        <h3>Theme</h3>
+                        <div class="more-theme-pills">
+                            <button type="button" class="theme-btn-pill" data-theme-mode="light">Light</button>
+                            <button type="button" class="theme-btn-pill" data-theme-mode="dark">Dark</button>
+                            <button type="button" class="theme-btn-pill active" data-theme-mode="system">System</button>
+                        </div>
+                    </div>
+                    <div class="section-card account-card" id="account-security">
+                        <h3>Security</h3>
+                        <p class="muted">Two-factor and linked sign-ins arrive in a later release</p>
+                    </div>
+                </div>
+            </section>
+
             <section id="view-help" class="view-section">
                 <div class="search-hero-card">
                     <div class="search-hero-badge">Tips &amp; how-to</div>
@@ -424,6 +458,7 @@
                             <li><a href="#help/discover">Calendar, Coming Soon, Trending</a></li>
                             <li><a href="#help/library">Library &amp; duplicates</a></li>
                             <li><a href="#help/account">Sign-in, theme, password</a></li>
+                            <li><a href="#help/install">Install Reelhouse</a></li>
                         </ul>
                     </nav>
 
@@ -482,10 +517,18 @@
                         <p><strong>Duplicates</strong> is under <strong>Admin</strong>. It groups extra copies and highlights the higher quality score (TRaSH-style). Deleting a worse copy is manual — the app does not auto-wipe extras.</p>
                     </article>
 
+                    <article id="help-install" class="section-card help-article">
+                        <h3>Install Reelhouse</h3>
+                        <ul>
+                            <li><strong>iPhone / iPad (Safari):</strong> tap Share, then <strong>Add to Home Screen</strong>.</li>
+                            <li><strong>Android (Chrome):</strong> open the browser menu, then <strong>Install app</strong>.</li>
+                        </ul>
+                    </article>
+
                     <article id="help-account" class="section-card help-article">
                         <h3>Account</h3>
                         <ul>
-                            <li>Change password or add a passkey with <strong>Password</strong> next to your name.</li>
+                            <li>Change your password on the <strong>Account</strong> page (link next to your name, or under More on a phone).</li>
                             <li>Theme: Light, Dark, or System in the top bar.</li>
                             <li>Forgot password only works if an admin configured email (SMTP).</li>
                         </ul>
@@ -589,27 +632,41 @@
 
     <!-- Auth Modal -->
     <div class="modal-backdrop" id="auth-modal" style="display: flex;">
-        <div class="modal-card">
+        <div class="modal-card auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
             <img class="auth-logo" src="/static/img/logo.svg" alt="" width="56" height="56">
-            <h3>Account Sign In</h3>
+            <p class="auth-wordmark">Reelhouse</p>
+            <h3 id="auth-title" class="auth-title">Sign in</h3>
             <form id="login-form">
                 <div class="form-group mb-2">
-                    <label style="display: block; font-size: 0.85rem; margin-bottom: 0.25rem;">Username</label>
-                    <input type="text" id="login-username" required class="search-input" style="width: 100%;">
+                    <label for="login-username" class="auth-label">Username</label>
+                    <input type="text" id="login-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required class="search-input" style="width: 100%;">
                 </div>
                 <div class="form-group mb-3">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
-                        <label style="font-size: 0.85rem; margin: 0;">Password</label>
-                        <a href="#" id="forgot-password-link" style="font-size: 0.75rem; color: var(--accent); text-decoration: none;">Forgot Password?</a>
+                    <div class="auth-label-row">
+                        <label for="login-password" class="auth-label">Password</label>
+                        <a href="#" id="forgot-password-link" class="auth-link">Forgot password?</a>
                     </div>
                     <div style="position: relative; display: flex; align-items: center;">
-                        <input type="password" id="login-password" required class="search-input" style="width: 100%; padding-right: 2.5rem;">
-                        <button type="button" onclick="window.togglePasswordVisibility('login-password', this)" style="position: absolute; right: 8px; background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 4px; font-size: 1rem; line-height: 1; display: flex; align-items: center; outline: none;">👁️</button>
+                        <input type="password" id="login-password" name="password" autocomplete="current-password" required class="search-input" style="width: 100%; padding-right: 3rem;">
+                        <button type="button" class="auth-eye-btn" aria-label="Show password" onclick="window.togglePasswordVisibility('login-password', this)">👁️</button>
                     </div>
                 </div>
                 <div class="form-actions" style="display: flex; gap: 0.5rem; flex-direction: column;">
                     <button type="submit" class="btn btn-primary">Login with Password</button>
                     <button type="button" id="passkey-login-btn" class="btn btn-secondary">🔑 Sign in with Passkey</button>
+                </div>
+            </form>
+            <form id="login-2fa-step" hidden>
+                <h3 class="auth-title" id="login-2fa-heading" tabindex="-1">Enter your code</h3>
+                <p class="muted" id="login-2fa-hint">A verification code was sent to you.</p>
+                <div class="form-group mb-2">
+                    <label for="login-2fa-code" class="auth-label">Verification code</label>
+                    <input type="text" id="login-2fa-code" name="one-time-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*" required class="search-input" style="width: 100%;">
+                </div>
+                <p id="login-2fa-error" class="auth-error" role="alert" hidden></p>
+                <div class="form-actions" style="display: flex; gap: 0.5rem; flex-direction: column;">
+                    <button type="submit" class="btn btn-primary">Verify</button>
+                    <button type="button" id="login-2fa-back" class="btn btn-secondary">Back</button>
                 </div>
             </form>
             <button class="modal-close-btn" id="close-auth-modal" style="display: none;">×</button>
@@ -618,8 +675,9 @@
 
     <script src="/static/js/utils.js?v=shelf3"></script>
     <script src="/static/js/theme.js?v=10.4"></script>
-    <script src="/static/js/auth.js?v=shelf2"></script>
+    <script src="/static/js/auth.js?v=shelf3"></script>
     <script src="/static/js/more.js?v=1.1"></script>
+    <script src="/static/js/account.js?v=1.0"></script>
     <script src="/static/js/inventory.js?v=shelf3"></script>
     <script src="/static/js/duplicates.js?v=10.3"></script>
     <script src="/static/js/cleanup_wizard.js?v=1.0"></script>
@@ -680,6 +738,7 @@
                 trending: 'Trending',
                 'my-requests': 'My Requests',
                 help: 'Help',
+                account: 'Account',
                 more: 'More',
                 logs: 'Logs',
                 admin: 'Setup',
@@ -711,7 +770,7 @@
                 if (admin) admin.classList.add('active');
             }
             // On phones the Help and Admin tabs are folded into More, so keep it lit.
-            if (adminViews.indexOf(viewId) !== -1 || viewId === 'help') {
+            if (adminViews.indexOf(viewId) !== -1 || viewId === 'help' || viewId === 'account') {
                 const more = document.getElementById('nav-more');
                 if (more) more.classList.add('active');
             }
@@ -748,6 +807,7 @@
             if (viewId === 'upcoming') window.loadUpcomingMovies();
             if (viewId === 'trending') window.loadTrending();
             if (viewId === 'my-requests') window.loadMyRequests();
+            if (viewId === 'account' && window.loadAccount) window.loadAccount();
             if (viewId === 'admin') window.loadAdminView();
             if (viewId === 'paths' && window.loadAdminDirectories) window.loadAdminDirectories();
             if (viewId === 'users' && window.loadAdminUsers) window.loadAdminUsers();
@@ -778,11 +838,17 @@
             if (q && typeof performUnifiedSearch === 'function') performUnifiedSearch();
         });
 
-        document.addEventListener('DOMContentLoaded', () => {
+        // First navigation waits for a signed-in session that has no pending forced
+        // password change, so no data request fires (and 401s) behind a modal.
+        function initialNavigate() {
             const parsed = (window.parseAppHash || function (h) {
                 return { viewId: (h || '').replace('#', '') || 'inventory', topic: null };
             })(location.hash);
             navigateTo(parsed.viewId, parsed.topic);
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+            if (window.sessionReady) initialNavigate();
+            else document.addEventListener('mm:session-ready', initialNavigate, { once: true });
         });
     </script>
 </body>

@@ -2393,3 +2393,19 @@ a.more-row::after, button.more-chevron::after {
     .request-admin-actions { width: 100%; }
     .request-admin-actions .btn { flex: 1; }
 }
+
+/* Sign-in card, second step, and Account page */
+.auth-card { text-align: left; }
+.auth-wordmark { text-align: center; font-weight: 700; font-size: 1.4rem; margin: 0 0 0.25rem; }
+.auth-title { text-align: center; margin: 0 0 1rem; }
+.auth-label { display: block; font-size: 0.85rem; margin-bottom: 0.25rem; }
+.auth-label-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }
+.auth-label-row .auth-label { margin: 0; }
+.auth-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.8rem; color: var(--accent); text-decoration: none; }
+.auth-eye-btn { position: absolute; right: 0; width: 44px; height: 44px; background: none; border: none; color: var(--text-secondary); cursor: pointer; font: inherit; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; }
+.auth-card button, .auth-card input { font-family: inherit; }
+.auth-error { color: var(--danger, #e5484d); font-size: 0.85rem; margin: 0 0 0.75rem; }
+#login-2fa-code { text-align: center; letter-spacing: 0.4em; font-size: 1.3rem; }
+.account-page { display: grid; gap: 1rem; max-width: 640px; }
+.account-card h3 { margin-top: 0; }
+.account-card.mobile-only { flex-direction: column; align-items: stretch; }

@@ -224,6 +224,9 @@ class TestApprovalGate(_Base):
         post = lambda **over: c.post("/api/v1/integrations/add", json={**self.movie_body(), **over}).status_code
         self.assertEqual(post(media_data={"title": "x"}), 400)  # no id
         self.assertEqual(post(root_folder_path="/etc"), 400)
+        # quality_profile_id is honoured (and validated) only for request staff
+        self.set_perms("pa_pending", PERMS["pa_pending"] | perm.MANAGE_REQUESTS)
+        c = self.login("pa_pending")
         self.assertEqual(post(quality_profile_id=999), 400)
         inst.lookup_movie_by_tmdb_id = AsyncMock(return_value=None)
         self.assertEqual(post(), 404)
