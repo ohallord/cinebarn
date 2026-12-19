@@ -33,6 +33,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+// Phones: bring the results into view and close the iOS keyboard.
+function revealSearchResults(container) {
+    if (!window.matchMedia('(max-width: 768px)').matches) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const input = document.getElementById('arr-search-input');
+    if (input) input.blur();
+    container.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+}
+
 async function performUnifiedSearch() {
     const term = document.getElementById('arr-search-input').value.trim();
     const container = document.getElementById('arr-results-container');
@@ -44,6 +53,7 @@ async function performUnifiedSearch() {
                 <p class="muted">Please enter at least 2 characters to search.</p>
             </div>
         `;
+        revealSearchResults(container);
         return;
     }
 
@@ -69,6 +79,7 @@ async function performUnifiedSearch() {
     } catch (err) {
         container.innerHTML = `<p class="error-msg">Search error: ${escapeHtml(err.message)}</p>`;
     }
+    revealSearchResults(container);
 }
 
 function renderSearchResults(data, container) {

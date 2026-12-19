@@ -92,6 +92,8 @@ rest runs on defaults: SQLite database, no external integrations configured.
 | `COOKIE_SECURE` | `auto` | `auto` marks the session cookie `Secure` when the request came over HTTPS (or `X-Forwarded-Proto: https` from the ingress); `true` / `false` force it |
 | `WATCHER_HEARTBEAT_TOKEN` | none | Shared secret for the host watcher's HTTP heartbeat. Set the same value on the web app and the watcher; unset, the web app rejects heartbeats (503) and the watcher skips them |
 | `JWT_EXPIRATION_HOURS` | `720` | Session token lifetime |
+| `LOG_RETENTION_DAYS` | `90` | Daily sweep deletes `app_log_events` older than this (`0` = off). `[MEDIA_REQUEST]` rows are never deleted |
+| `LOG_RETENTION_DRY_RUN` | `true` | While `true` the sweep only logs how many rows it would delete. Set `false` to delete |
 | `RP_ID` | `localhost` | WebAuthn/passkey relying party ID - set to your actual domain if using passkeys |
 | `RP_NAME` | `Media Manager Portal` | WebAuthn/passkey display name |
 | `INITIAL_ADMIN_USER` | `admin` | Bootstrap admin username (created on first login attempt if no users exist) |
@@ -143,6 +145,13 @@ otherwise takes `WATCHER_HEARTBEAT_TOKEN` from your shell or generates one. Give
 web app the same value (Helm: `secrets.WATCHER_HEARTBEAT_TOKEN`). Manage it with the
 usual `sudo systemctl {start,stop,status} media-manager-watcher` /
 `sudo journalctl -u media-manager-watcher -f`. Remove it with `./uninstall.sh`.
+
+By default the watcher uses the checkout's `media_manager/media.db`. If the web app
+runs elsewhere (container, cluster) and should share the watcher's data, run
+`MM_DB_PATH=/absolute/path/to/media.db ./install.sh` with the same file the web app
+uses (its `DB_PATH`); the script writes `Environment=DB_PATH=...` into the unit. The
+file must be on local storage (SQLite WAL does not work over NFS) and writable by the
+service user. Re-running `install.sh` without `MM_DB_PATH` goes back to the default.
 
 There's no bundled systemd unit for the web portal since most people run it
 via Docker/Kubernetes (below) - but the pattern is identical if you want one:

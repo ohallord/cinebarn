@@ -2,6 +2,44 @@
 // (Similar + Recommended). Wired as a click handler on posters/titles across
 // Search, Coming Soon, Trending, and Calendar. Follows the same
 // dynamically-created-modal pattern as showAddMediaModal in media_search.js.
+// Back-swipe / Escape / route-change aware close. One history entry is pushed
+// while any sheet is open (opening a second sheet reuses it), and every close
+// path goes through closeMediaDetail().
+let _mediaDetailHistoryPushed = false;
+
+function _unlockMediaDetailScroll() {
+    document.documentElement.style.overflow = '';
+}
+
+window.closeMediaDetail = function(fromPopstate) {
+    const modal = document.getElementById('media-detail-modal');
+    if (modal) modal.remove();
+    _unlockMediaDetailScroll();
+    if (_mediaDetailHistoryPushed) {
+        _mediaDetailHistoryPushed = false;
+        // Programmatic close (x, backdrop, route change): drop our entry too.
+        if (!fromPopstate && history.state && history.state.mediaDetail) history.back();
+    }
+};
+
+// x and backdrop: let history.back() fire popstate when our entry is on top.
+function _requestCloseMediaDetail() {
+    if (_mediaDetailHistoryPushed && history.state && history.state.mediaDetail) {
+        history.back();
+    } else {
+        window.closeMediaDetail();
+    }
+}
+
+window.addEventListener('popstate', () => {
+    if (document.getElementById('media-detail-modal')) window.closeMediaDetail(true);
+    _mediaDetailHistoryPushed = false;
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.getElementById('media-detail-modal')) _requestCloseMediaDetail();
+});
+
 window.showMediaDetailModal = function({ tmdb_id, type }) {
     const existing = document.getElementById('media-detail-modal');
     if (existing) existing.remove();
@@ -17,8 +55,13 @@ window.showMediaDetailModal = function({ tmdb_id, type }) {
     `;
 
     document.body.appendChild(modal);
-    modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
-    modal.querySelector('#media-detail-close-btn').onclick = () => modal.remove();
+    document.documentElement.style.overflow = 'hidden';
+    if (!_mediaDetailHistoryPushed) {
+        history.pushState({ mediaDetail: true }, '');
+        _mediaDetailHistoryPushed = true;
+    }
+    modal.addEventListener('click', (e) => { if (e.target === modal) _requestCloseMediaDetail(); });
+    modal.querySelector('#media-detail-close-btn').onclick = _requestCloseMediaDetail;
 
     loadMediaDetail(tmdb_id, type);
 };
@@ -127,7 +170,10 @@ function renderMediaDetailBody(data) {
                         ${data.local_files.slice(0, 8).map(f => {
                             const se = (f.season != null || f.episode != null) ? ` S${String(f.season || 0).padStart(2,'0')}E${String(f.episode || 0).padStart(2,'0')}` : '';
                             const playInfo = f.play_count ? ` · ▶ ${f.play_count} play${f.play_count === 1 ? '' : 's'}` : '';
-                            return `<div>${escapeHtml(f.resolution || '')}${se} · ${f.quality_score} pts · ${typeof formatGB === 'function' ? formatGB(f.size_bytes) + ' GB' : ''}${playInfo}</div>`;
+                            const delBtn = (f.id != null && typeof window.deleteSingleDuplicateItem === 'function')
+                                ? ` <button type="button" class="btn btn-secondary media-detail-delete-file" style="font-size: 0.72rem; padding: 2px 8px; min-height: 32px; color: #f87171; border-color: rgba(239,68,68,0.25);" data-id="${escapeHtml(f.id)}" data-path="${escapeHtml(f.path || '')}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">🗑️ Delete File</button>`
+                                : '';
+                            return `<div>${escapeHtml(f.resolution || '')}${se} · ${f.quality_score} pts · ${typeof formatGB === 'function' ? formatGB(f.size_bytes) + ' GB' : ''}${playInfo}${delBtn}</div>`;
                         }).join('')}
                     </div>` : ''}
             </div>
