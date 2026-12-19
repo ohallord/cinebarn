@@ -1,7 +1,7 @@
 // Upcoming Theatrical Movies (powered by TMDb) - list & one-click add to Radarr
 let activeUpcomingDays = 30;
 let activeUpcomingType = 'movie';
-window.activeUpcomingView = window.matchMedia('(max-width: 768px)').matches ? 'list' : 'calendar';
+window.activeUpcomingView = window.matchMedia('(max-width: 700px)').matches ? 'list' : 'calendar';
 
 // Month currently shown by the Calendar view (shared across the Movies/TV
 // type tabs - and with upcoming_tv.js via window, since flipping type while

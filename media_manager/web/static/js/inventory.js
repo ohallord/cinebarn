@@ -66,6 +66,7 @@ function renderInventoryGrid(items, container) {
         return;
     }
 
+    const isAdmin = !!(window.isAdminUser && window.isAdminUser());
     container.innerHTML = displayItems.map(item => {
         const badgeClass = item.resolution === '4K' ? 'badge-4k' : (item.resolution === '1080p' ? 'badge-1080p' : 'badge-sd');
         const sizeMb = formatGB(item.size_bytes) + ' GB';
@@ -83,17 +84,17 @@ function renderInventoryGrid(items, container) {
                 </div>
                 <div class="media-title" title="${escapeHtml(item.title)}"${detailClick}>${escapeHtml(item.title)}</div>
                 <div id="meta-${item.id}"></div>
-                ${renderPlaybackBadge(item.play_count, item.last_played_at, item.play_sources)}
-                <div class="media-specs mt-2">
-                    <div><b>Codec:</b> ${item.video_codec.toUpperCase()} / ${item.audio_codec.toUpperCase()} (${item.audio_channels}ch)</div>
-                    <div><b>Size:</b> ${sizeMb} | <b>Score:</b> ${item.quality_score} pts</div>
+                ${window.featureEnabled('playback') ? renderPlaybackBadge(item.play_count, item.last_played_at, item.play_sources) : ''}
+                ${isAdmin ? `<div class="media-specs mt-2">
+                    <div><b>Codec:</b> ${escapeHtml(String(item.video_codec || '').toUpperCase())} / ${escapeHtml(String(item.audio_codec || '').toUpperCase())} (${escapeHtml(item.audio_channels)}ch)</div>
+                    <div><b>Size:</b> ${sizeMb} | <b>Score:</b> ${escapeHtml(item.quality_score)} pts</div>
                     <div style="font-size: 0.75rem; overflow-wrap: break-word; word-break: break-word;" title="${escapeHtml(item.path)}"><b>Path:</b> ${escapeHtml(item.path)}</div>
                 </div>
                 <div style="margin-top: 0.75rem; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 0.5rem; text-align: right;">
                     <button class="btn btn-secondary" style="font-size: 0.75rem; padding: 4px 10px; color: #f87171; border-color: rgba(239,68,68,0.25);" data-id="${escapeHtml(item.id)}" data-path="${escapeHtml(item.path)}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">
                         🗑️ Delete File
                     </button>
-                </div>
+                </div>` : ''}
             </div>
         `;
     }).join('');
@@ -315,7 +316,7 @@ function renderTVShowsBySeason(items, container) {
                     <div style="width: 100%;">
                         <h3 style="font-size: 1.3rem; font-weight: 700; color: var(--text-primary);"${showDetail}>📺 ${escapeHtml(showTitle)}</h3>
                         <span class="muted" style="font-size: 0.85rem;">${seasonNums.length} Season${seasonNums.length === 1 ? '' : 's'} • ${totalEpisodes} Total Episode${totalEpisodes === 1 ? '' : 's'}</span>
-                        <div style="display: flex; align-items: center; gap: 4px;"><b style="font-size: 0.72rem; color: var(--text-secondary);">Series Total:</b>${renderPlaybackBadge(totalPlays, latestPlayedAt, Array.from(showSources))}</div>
+                        <div style="display: flex; align-items: center; gap: 4px;"><b style="font-size: 0.72rem; color: var(--text-secondary);">Series Total:</b>${window.featureEnabled('playback') ? renderPlaybackBadge(totalPlays, latestPlayedAt, Array.from(showSources)) : ''}</div>
                         <div id="tv-show-meta-${showIdx}"></div>
                     </div>
                 </div>
@@ -340,7 +341,7 @@ function renderTVShowsBySeason(items, container) {
                                                 <span style="font-weight: 700; color: var(--accent-color); font-size: 0.85rem; background: var(--accent-light); padding: 2px 8px;">${epCode}</span>
                                             </div>
                                             <div style="font-weight: 600; font-size: 0.95rem; color: var(--text-primary); margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(ep.title)}">${escapeHtml(ep.title || 'Episode ' + ep.episode)}</div>
-                                            ${renderPlaybackBadge(ep.play_count, ep.last_played_at, ep.play_sources)}
+                                            ${window.featureEnabled('playback') ? renderPlaybackBadge(ep.play_count, ep.last_played_at, ep.play_sources) : ''}
                                             <div id="ep-meta-${ep.id}" data-ep-id="${ep.id}" data-show="${safeShowTitle}" data-season="${sNum}" data-episode="${ep.episode || 0}"></div>
 
                                             <div class="media-specs">
@@ -517,7 +518,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
             window.loadInventory(0);
-            if (window.matchMedia('(max-width: 768px)').matches) {
+            if (window.matchMedia('(max-width: 700px)').matches) {
                 document.getElementById('inventory-container')?.scrollIntoView({ block: 'start' });
             }
         });
@@ -679,7 +680,7 @@ function initInvFilterSheet() {
 function initAzEdgeScrub() {
     const strip = document.getElementById('az-jump-strip');
     if (!strip) return;
-    const isPhone = () => window.matchMedia('(max-width: 768px)').matches;
+    const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
     let lastLetter = null;
     let timer = null;
     const pick = (e) => {

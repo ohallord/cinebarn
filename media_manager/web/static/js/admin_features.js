@@ -13,7 +13,8 @@ window.loadAdminFeatures = async function() {
     container.innerHTML = Object.keys(info.catalog).map(key => {
         const meta = info.catalog[key];
         const isForced = forced.includes(key);
-        const deps = (meta.depends || []).map(d => (info.catalog[d] || {}).label || d);
+        // A dependency that is switched off is not worth mentioning: hide it from the hint.
+        const deps = (meta.depends || []).filter(d => window.featureEnabled(d)).map(d => (info.catalog[d] || {}).label || d);
         const checked = info.features[key] !== false;
         return `
             <label class="feature-row" style="display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.6rem 0; border-top: 1px solid var(--border-color); flex-wrap: wrap;">

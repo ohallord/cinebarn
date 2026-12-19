@@ -574,7 +574,7 @@ flowchart TD
 ```
 
 - **Admin-only**: Setup, Paths, Users, Playback, Cleanup, H.265 Migration,
-  Downloads, Duplicates, and Logs sit under the Admin nav. On a phone (<=768px)
+  Downloads, Duplicates, and Logs sit under the Admin nav. On a phone (<=700px)
   the bottom bar holds five tabs (Library, Find, Requests, Calendar, More); Help
   and the Admin pages live on the More page (`view-more`, `more.js`), which stays
   lit for them. The top bar collapses to the per-view `.top-header`, a slim sticky
@@ -589,7 +589,7 @@ flowchart TD
   and the vertical `#az-jump-strip` as a fixed right-edge index with drag scrub.
   Coming Soon and Search heroes collapse to one row and Search scrolls results
   into view; Users cards put Delete in a `details.user-overflow` menu. `.touch-44`
-  gives 44px targets. Desktop (>768px) is unchanged.
+  gives 44px targets. Desktop (>700px) is unchanged.
   Installable (phase 4): `GET /manifest.webmanifest` (app.py, served from the root
   as `application/manifest+json` so its scope is `/`) declares `display: standalone`
   and the 192/512/maskable icons in `static/img/`. `index.html` carries a

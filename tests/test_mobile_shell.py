@@ -11,9 +11,9 @@ def _read(*parts):
 
 
 def _mobile_block(css):
-    """Return the body of the first @media (max-width: 768px) block."""
-    m = re.search(r"@media\s*\(max-width:\s*768px\)\s*\{", css)
-    assert m, "no 768px media block"
+    """Return the body of the first @media (max-width: 700px) block."""
+    m = re.search(r"@media\s*\(max-width:\s*700px\)\s*\{", css)
+    assert m, "no 700px media block"
     depth, i = 1, m.end()
     while depth and i < len(css):
         depth += {"{": 1, "}": -1}.get(css[i], 0)
@@ -111,7 +111,7 @@ class TestPhoneShell(unittest.TestCase):
         self.assertIn("parseApiJson", self.js)
 
     def test_phone_hides_extras(self):
-        for sel in ("#nav-help", "#nav-admin", ".shelf-tools", "#top-search", "#admin-nav", ".shelf-brand"):
+        for sel in ("#nav-help", "#nav-admin", ".shelf-tools", "#top-search", ".shelf-brand"):
             self.assertRegex(self.block, re.escape(sel) + r"[^{}]*\{[^}]*display:\s*none", sel)
 
     def test_tabbar_height_variable(self):
@@ -137,7 +137,7 @@ class TestPhoneShell(unittest.TestCase):
         self.assertIn("classList.remove('shell-hidden')", self.js.replace('"', "'"))
         self.assertIn("requestAnimationFrame", self.js)
         self.assertIn("passive", self.js)
-        self.assertIn("max-width: 768px", self.js)
+        self.assertIn("max-width: 700px", self.js)
         self.assertIn("--tabbar-h", self.js)
         self.assertIn("ResizeObserver", self.js)
         self.assertIn("setTheme", self.js)
@@ -157,9 +157,9 @@ class TestPhoneShell(unittest.TestCase):
 
 
 def _all_mobile_blocks(css):
-    """Concatenate the bodies of every @media (max-width: 768px) block."""
+    """Concatenate the bodies of every @media (max-width: 700px) block."""
     out = []
-    for m in re.finditer(r"@media\s*\(max-width:\s*768px\)\s*\{", css):
+    for m in re.finditer(r"@media\s*\(max-width:\s*700px\)\s*\{", css):
         depth, i = 1, m.end()
         while depth and i < len(css):
             depth += {"{": 1, "}": -1}.get(css[i], 0)
@@ -169,7 +169,7 @@ def _all_mobile_blocks(css):
 
 
 def _desktop_css(css):
-    """CSS with every @media block removed: what a >768px browser applies."""
+    """CSS with every @media block removed: what a >700px browser applies."""
     out, i = [], 0
     for m in re.finditer(r"@media[^{]*\{", css):
         if m.start() < i:
@@ -296,7 +296,7 @@ class TestHeroCollapse(unittest.TestCase):
 
     def test_results_scroll_into_view_on_phone(self):
         self.assertIn("scrollIntoView", self.search_js)
-        self.assertIn("max-width: 768px", self.search_js)
+        self.assertIn("max-width: 700px", self.search_js)
         self.assertIn("prefers-reduced-motion", self.search_js)
 
 

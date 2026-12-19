@@ -98,7 +98,7 @@ function mediaDetailActionHtml(data) {
 
 function mediaDetailPlaybackHtml(data) {
     const pb = data.playback;
-    if (!pb || typeof renderPlaybackBadge !== 'function') return '';
+    if (!pb || typeof renderPlaybackBadge !== 'function' || !window.featureEnabled('playback')) return '';
     if (data.type === 'tv') {
         if (!pb.episode_count) return '';
         const label = `Total Plays across ${pb.episode_count} episode${pb.episode_count === 1 ? '' : 's'}`;

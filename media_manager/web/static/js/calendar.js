@@ -1,5 +1,5 @@
 // Calendar View JS - episodes/releases already tracked in Sonarr/Radarr
-let activeCalendarView = window.matchMedia('(max-width: 768px)').matches ? 'list' : 'calendar';
+let activeCalendarView = window.matchMedia('(max-width: 700px)').matches ? 'list' : 'calendar';
 let activeCalendarFilter = 'all';
 // Month currently shown by the Calendar view. Only used in calendar mode -
 // list mode always uses the backend's default -7/+23 day window instead.

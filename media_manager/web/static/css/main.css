@@ -1485,7 +1485,7 @@ body::before {
    Responsive Layout — Tablet & Mobile Breakpoints
    ========================================================================== */
 
-/* iPad & Tablet (768px - 1024px) */
+/* iPad & Tablet (701px - 1024px) */
 @media (max-width: 1024px) {
     .main-content {
         margin-left: 0;
@@ -1527,8 +1527,8 @@ body::before {
     }
 }
 
-/* Mobile phones (<= 768px) */
-@media (max-width: 768px) {
+/* Mobile phones (<= 700px) */
+@media (max-width: 700px) {
     .main-content {
         padding: 0.85rem 0.6rem calc(var(--tabbar-h) + 1rem + env(safe-area-inset-bottom, 0px));
         width: 100%;
@@ -1550,8 +1550,7 @@ body::before {
     .app-version,
     #nav-help,
     #nav-admin,
-    #nav-requests-admin,
-    #admin-nav { display: none !important; }
+    #nav-requests-admin { display: none !important; }
 
     .mobile-only,
     .nav-item.mobile-only { display: flex; }
@@ -1602,6 +1601,24 @@ body::before {
         background: var(--accent-color);
         border-color: var(--accent-color);
         color: #1a1714;
+    }
+
+    /* Admin pages: one scrolling chip row, grouped, in place of the desktop Admin menu. */
+    #admin-nav:not([hidden]) { display: flex; }
+
+    .subnav-group {
+        display: flex;
+        flex-wrap: nowrap;
+        flex: none;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .subnav-group[hidden] { display: none; }
+
+    .subnav-group + .subnav-group {
+        padding-left: 0.75rem;
+        border-left: 1px solid var(--border-color);
     }
 
     .type-tabs-container,
@@ -2107,8 +2124,8 @@ a.more-row::after, button.more-chevron::after {
 /* Library filter sheet: hidden state applies everywhere; all other styling is phone-only. */
 .inv-filter-sheet[hidden] { display: none; }
 
-/* Phone-only additions: library sheet, edge index, hero collapse, touch targets (<= 768px) */
-@media (max-width: 768px) {
+/* Phone-only additions: library sheet, edge index, hero collapse, touch targets (<= 700px) */
+@media (max-width: 700px) {
     /* Library: compact 3-up cards */
     .inventory-layout { padding-right: 24px; }
     .filter-bar { padding-right: 24px; }
@@ -2392,4 +2409,122 @@ a.more-row::after, button.more-chevron::after {
 @media (max-width: 480px) {
     .request-admin-actions { width: 100%; }
     .request-admin-actions .btn { flex: 1; }
+}
+
+/* Sign-in card, second step, and Account page */
+.auth-card { text-align: left; }
+.auth-wordmark { text-align: center; font-weight: 700; font-size: 1.4rem; margin: 0 0 0.25rem; }
+.auth-title { text-align: center; margin: 0 0 1rem; }
+.auth-label { display: block; font-size: 0.85rem; margin-bottom: 0.25rem; }
+.auth-label-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }
+.auth-label-row .auth-label { margin: 0; }
+.auth-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.8rem; color: var(--accent); text-decoration: none; }
+.auth-eye-btn { position: absolute; right: 0; width: 44px; height: 44px; background: none; border: none; color: var(--text-secondary); cursor: pointer; font: inherit; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; }
+.auth-card button, .auth-card input { font-family: inherit; }
+.auth-error { color: var(--danger, #e5484d); font-size: 0.85rem; margin: 0 0 0.75rem; }
+#login-2fa-code { text-align: center; letter-spacing: 0.4em; font-size: 1.3rem; }
+.account-page { display: grid; gap: 1rem; max-width: 640px; }
+.account-card h3 { margin-top: 0; }
+.account-card.mobile-only { flex-direction: column; align-items: stretch; }
+
+/* Desktop and tablet shell (> 700px): one header row, Account menu, Admin menu. */
+@media (min-width: 701px) {
+    .shelf-bar {
+        flex-wrap: nowrap;
+        min-height: 64px;
+        box-sizing: border-box;
+        gap: 0.5rem 1rem;
+    }
+
+    .shelf-nav {
+        flex-wrap: nowrap;
+        flex: none;
+        gap: 0.25rem 0.9rem;
+    }
+
+    .shelf-search {
+        flex: 1 1 6rem;
+        min-width: 6rem;
+    }
+
+    .shelf-tools { flex-wrap: nowrap; flex: none; }
+
+    /* The grouped admin pages open as a left rail from the Admin entry, never a second bar. */
+    #admin-nav:not(.open) { display: none; }
+
+    #admin-nav.open {
+        position: fixed;
+        top: 64px;
+        left: 0;
+        bottom: 0;
+        z-index: 1090;
+        width: 15rem;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        gap: 1rem;
+        overflow-y: auto;
+        padding: 1rem 1.25rem;
+        border-right: 1px solid var(--border-color);
+        box-shadow: 4px 0 16px rgba(0, 0, 0, 0.25);
+    }
+
+    #admin-nav.open .subnav-group {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.15rem;
+    }
+
+    #admin-nav.open .subnav-group[hidden] { display: none; }
+}
+
+.subnav-group-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.account-menu { position: relative; }
+
+.account-menu-btn {
+    min-height: 36px;
+    padding: 0 0.85rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-primary);
+    cursor: pointer;
+    white-space: nowrap;
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.account-menu-panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.5rem);
+    z-index: 1200;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 16rem;
+    padding: 0.85rem;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.account-menu-panel[hidden] { display: none; }
+
+.account-menu-panel .user-profile {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    justify-content: space-between;
 }

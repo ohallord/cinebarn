@@ -36,10 +36,12 @@ function renderAdminIntegrations(configs, container) {
         { name: 'email', title: 'Email', defaultUrl: 'smtp.example.com:587:you@example.com:true', keyHelp: 'Google App Password or SMTP Authentication Password' },
         { name: 'syncthing', title: 'Syncthing', defaultUrl: 'http://127.0.0.1:8384', keyHelp: 'Syncthing API Key (Actions -> Settings -> GUI -> API Key)' }
     ];
+    // SABnzbd belongs to the Downloads module; hide it while that is off.
+    const visible = services.filter(srv => srv.name !== 'sabnzbd' || window.featureEnabled('downloads'));
     const configMap = {};
     (configs || []).forEach(c => configMap[c.service_name] = c);
 
-    container.innerHTML = services.map(srv => {
+    container.innerHTML = visible.map(srv => {
         const conf = configMap[srv.name] || { api_url: srv.defaultUrl, api_key: '', enabled: false, status: 'NOT_CONFIGURED' };
         const statusBadgeClass = conf.status === 'HEALTHY' ? 'badge-4k' : (conf.status === 'UNREACHABLE' ? 'badge-sd' : 'badge-sd');
         const displayUrl = conf.api_url || srv.defaultUrl;
