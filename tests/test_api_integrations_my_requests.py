@@ -9,6 +9,7 @@ from media_manager.web.app import app
 from media_manager.web.api.auth import get_current_user, get_admin_user, get_current_active_user
 from media_manager.database import get_async_db
 from media_manager.web.api import integrations as integrations_module
+from media_manager.web.services.request_status import parse_request_events
 from tests.test_api_integrations import _fake_config, _FakeQueryResult
 
 
@@ -29,7 +30,7 @@ def _event(username, tmdb_id=None, tvdb_id=None, title="A Title", media_type="mo
 def _routing_db(configs=None, log_events=None, local_titles=None):
     """
     Fake async DB session for /my-requests: dispatches integration_configs,
-    app_log_events, and media_items(title, media_type) queries.
+    requests, and media_items(title, media_type) queries.
     """
     configs = configs or {}
     log_events = log_events or []
@@ -43,8 +44,16 @@ def _routing_db(configs=None, log_events=None, local_titles=None):
                     if f"'{name}'" in compiled:
                         return _FakeQueryResult(scalar=cfg)
                 return _FakeQueryResult(scalar=None)
-            if "app_log_events" in compiled:
-                return _FakeQueryResult(scalars_list=log_events)
+            if "FROM requests" in compiled:
+                # The requests table, seeded from the same event fixtures (parsed like the backfill does).
+                import re
+                from types import SimpleNamespace
+                m = re.search(r"users\.username = '([^']*)'", compiled)
+                rows = [
+                    (SimpleNamespace(**{k: e[k] for k in ("title", "media_type", "tmdb_id", "tvdb_id", "requested_at", "dedupe_key")}), e["username"])
+                    for e in parse_request_events(log_events, username=m.group(1) if m else None)
+                ]
+                return _FakeQueryResult(rows=rows)
             if "media_items" in compiled:
                 return _FakeQueryResult(rows=local_titles)
             if "movie_cast_cache" in compiled or "metadata_cache" in compiled:

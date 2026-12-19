@@ -13,8 +13,8 @@ This document covers what Media Manager protects, who it trusts, and what it doe
 
 | Actor | Trust |
 | --- | --- |
-| Admin | Full control: integrations, users, logs, scans, deletions. |
-| Logged-in user | Browses the library and discovery pages and requests titles. Any logged-in user can add a title to Radarr or Sonarr without approval. This is a deliberate choice. |
+| Admin | Full control: integrations, users, logs, scans, deletions. Holds every permission. |
+| Logged-in user | Browses the library and discovery pages and requests titles. By default any logged-in user can add a title to Radarr or Sonarr without approval (existing users keep add plus auto-approve). An admin can remove auto-approve per user so requests wait for approval, and can set request quotas. |
 | Anonymous visitor | Reaches only the login, 2FA, and password-recovery endpoints. Every integration route needs a session. |
 | Integrated services | Trusted to return well-formed data, but their text is escaped before it reaches the page. |
 | Host operator | Has the `.env` file, the database, and the media mounts. Out of scope. |
@@ -23,8 +23,8 @@ This document covers what Media Manager protects, who it trusts, and what it doe
 
 - **Fail-closed bootstrap.** There is no default password. The first admin exists only when `INITIAL_ADMIN_PASSWORD` is set. That admin must change the password at first login.
 - **Sessions.** JWT cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` over HTTPS. Each password change revokes older tokens. Disabled users' tokens are ignored.
-- **One-time codes.** 2FA and recovery codes come from `secrets`, are compared in constant time, expire after 10 minutes, lock out after 5 wrong guesses, and are rate-limited per user. Password recovery returns the same response for unknown users.
-- **Authorization.** Admin actions depend on `get_admin_user`. `/add` only accepts root folders that Radarr or Sonarr already list.
+- **One-time codes.** 2FA and recovery codes come from `secrets`, are compared in constant time, expire after 10 minutes, lock out after 5 wrong guesses, and are rate-limited per user, and are stored in the database as hashes (never the code or token itself). Password recovery returns the same response, with the same minimum response time and no database writes, for unknown users; forgot-password and code verification also have per-process flood limits.
+- **Authorization.** Admin actions depend on `get_admin_user`. Other gated actions use per-user permission bits read from the database on every request (the JWT carries none, so forged claims grant nothing). Editing permissions: no self-edit, only bits you hold, `ADMIN` and `MANAGE_USERS` admin-only. `/add` only accepts root folders that Radarr or Sonarr already list.
 - **Output escaping.** Untrusted text goes through `escapeHtml` before it reaches `innerHTML`. Search's empty-results line escapes the query the same way.
 - **Local image paths.** `/serve-local-art` and a local `/imgproxy` URL open a file only after `realpath` shows it is inside a configured media or source directory. The path that is opened is that real path. The SMTP connection test returns a fixed error string; the exception stays in the server log.
 - **Supply chain.** CI runs tests, a coverage gate, a dependency license check, and an SBOM build on every pull request. Dependabot, CodeQL, and secret scanning with push protection run on GitHub.

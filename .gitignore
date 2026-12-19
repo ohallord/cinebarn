@@ -64,3 +64,10 @@ tmp/
 
 # Auto-generated JWT signing key (config._resolve_jwt_secret)
 .jwt_secret
+
+# agent-guides
+runs/
+.loop-reports/
+
+# MkDocs build output
+site/

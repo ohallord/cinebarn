@@ -8,7 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from media_manager.database import get_async_db
 from media_manager.models import User, PasskeyCredential
+from media_manager.permissions import ALL as ALL_PERMISSIONS, effective_permissions, has_permission
 from media_manager.config import INITIAL_ADMIN_USER, INITIAL_ADMIN_PASSWORD
+from media_manager.web.services import auth_challenges
+from media_manager.web.services.rate_limit import SlidingWindowLimiter, enforce, pad_to_floor
 from media_manager.web.services.auth import (
     hash_password, verify_password, create_access_token, decode_access_token
 )
@@ -103,77 +106,57 @@ async def get_admin_user(user: User = Depends(get_current_active_user)) -> User:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     return user
 
-import hmac
+
+def require_permission(flag: int):
+    """
+    Dependency factory: 403 unless the (DB-loaded) user holds `flag`. Admins hold
+    every permission. Permissions are never read from the JWT.
+    """
+    async def _require_permission(user: User = Depends(get_current_active_user)) -> User:
+        if not has_permission(user, flag):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have permission to do this")
+        return user
+    return _require_permission
+
 import secrets
-import time
-import uuid
 import logging
+import time
 
 logger = logging.getLogger(__name__)
 
-# One-time codes for 2FA login and password reset. A 6-digit code is only safe
-# with a small guess budget and a short lifetime: after MAX_CODE_ATTEMPTS wrong
-# guesses (or CODE_TTL_SECONDS) the temp_token is dropped and the flow restarts.
-CODE_TTL_SECONDS = 600
-MAX_CODE_ATTEMPTS = 5
-# Without this, re-requesting a token resets the guess budget. At most
-# MAX_CODES_PER_WINDOW codes per (flow, user) per CODE_TTL_SECONDS.
-MAX_CODES_PER_WINDOW = 5
-CODE_ISSUE_LOG = {}
+# One-time codes for 2FA login and password reset live in the database
+# (web/services/auth_challenges.py), not in this process, so any portal replica can
+# verify a code another replica issued.
+CODE_TTL_SECONDS = auth_challenges.CODE_TTL_SECONDS
+MAX_CODE_ATTEMPTS = auth_challenges.MAX_CODE_ATTEMPTS
+MAX_CODES_PER_WINDOW = auth_challenges.MAX_CODES_PER_WINDOW
 
-PENDING_2FA = {}
+# forgot-password never answers faster than this, so the extra database work done for a
+# known username (rate-limit row, challenge row, two commits) cannot be timed.
+FORGOT_MIN_SECONDS = 0.3
 
-
-def _issue_allowed(flow: str, user_id: str) -> bool:
-    now = time.monotonic()
-    key = (flow, user_id)
-    recent = [t for t in CODE_ISSUE_LOG.get(key, []) if now - t < CODE_TTL_SECONDS]
-    if len(recent) >= MAX_CODES_PER_WINDOW:
-        CODE_ISSUE_LOG[key] = recent
-        return False
-    recent.append(now)
-    CODE_ISSUE_LOG[key] = recent
-    return True
+# Per-process (per-pod) flood limiters in front of the code endpoints; the hard limits
+# (5 guesses per code, 5 codes per user per 10 minutes) are in the database and shared.
+# They sit well above those limits so honest retries are never blocked. The IP is the
+# direct peer address (behind an ingress that is the ingress, hence the generous caps).
+_forgot_ip_limiter = SlidingWindowLimiter(30, 600)
+_forgot_user_limiter = SlidingWindowLimiter(10, 600)
+_verify_ip_limiter = SlidingWindowLimiter(60, 60)
+_verify_token_limiter = SlidingWindowLimiter(10, 60)
 
 
-def _new_code() -> str:
-    return f"{100000 + secrets.randbelow(900000)}"
+def reset_rate_limiters() -> None:
+    for lim in (_forgot_ip_limiter, _forgot_user_limiter, _verify_ip_limiter, _verify_token_limiter):
+        lim.reset()
 
 
-def _prune_expired(store: dict) -> None:
-    now = time.monotonic()
-    for token in [t for t, e in store.items() if e["expires_at"] <= now]:
-        store.pop(token, None)
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 
-def _issue_code(store: dict, user_id: Optional[str]) -> tuple:
-    """Store a fresh code under a new temp_token. user_id=None makes a decoy entry
-    that can never verify, so unknown accounts look identical to real ones."""
-    _prune_expired(store)
-    code = _new_code()
-    temp_token = str(uuid.uuid4())
-    store[temp_token] = {
-        "user_id": user_id,
-        "code": code,
-        "expires_at": time.monotonic() + CODE_TTL_SECONDS,
-        "attempts": 0,
-    }
-    return temp_token, code
-
-
-def _check_code(store: dict, temp_token: str, code: str, invalid_detail: str, wrong_detail: str) -> dict:
-    """Return the pending entry if `code` matches; otherwise count the attempt and raise 400."""
-    pending = store.get(temp_token)
-    if not pending or pending["expires_at"] <= time.monotonic():
-        store.pop(temp_token, None)
-        raise HTTPException(status_code=400, detail=invalid_detail)
-    matches = hmac.compare_digest(pending["code"].encode(), (code or "").strip().encode())
-    if not matches or pending["user_id"] is None:
-        pending["attempts"] += 1
-        if pending["attempts"] >= MAX_CODE_ATTEMPTS:
-            store.pop(temp_token, None)
-        raise HTTPException(status_code=400, detail=wrong_detail)
-    return pending
+def _limit_verify(request: Request, temp_token: str) -> None:
+    enforce(_verify_ip_limiter, _client_ip(request))
+    enforce(_verify_token_limiter, auth_challenges.hash_token(temp_token))
 
 class Verify2FARequest(BaseModel):
     temp_token: str
@@ -196,6 +179,7 @@ async def login(req: LoginRequest, request: Request, response: Response, db: Asy
             username=INITIAL_ADMIN_USER,
             password_hash=hash_password(INITIAL_ADMIN_PASSWORD),
             role="admin",
+            permissions=ALL_PERMISSIONS,
             is_active=True,
             must_change_password=True,
         )
@@ -209,9 +193,9 @@ async def login(req: LoginRequest, request: Request, response: Response, db: Asy
         raise HTTPException(status_code=403, detail="Account is disabled")
 
     if user.two_factor_enabled:
-        if not _issue_allowed("2fa", user.id):
+        if not await auth_challenges.issue_allowed(db, "2fa", user.id):
             raise HTTPException(status_code=429, detail="Too many verification codes requested. Try again in a few minutes.")
-        temp_token, code = _issue_code(PENDING_2FA, user.id)
+        temp_token, code = await auth_challenges.issue(db, "2fa", user.id)
 
         logging.info(f"[2FA_CODE] Verification code for user {user.username} sent via {user.two_factor_method}")
         
@@ -248,21 +232,20 @@ async def login(req: LoginRequest, request: Request, response: Response, db: Asy
 
 @router.post("/verify-2fa")
 async def verify_2fa(req: Verify2FARequest, request: Request, response: Response, db: AsyncSession = Depends(get_async_db)):
-    pending = _check_code(
-        PENDING_2FA, req.temp_token, req.code,
+    _limit_verify(request, req.temp_token)
+    user_id = await auth_challenges.verify(
+        db, "2fa", req.temp_token, req.code,
         "Invalid or expired session.", "Incorrect 2FA verification code.",
     )
 
-    # Code is correct, retrieve user
-    user_id = pending["user_id"]
+    # Code is correct: it is single-use, so exactly one request (on any replica) wins it.
+    if not await auth_challenges.consume(db, req.temp_token):
+        raise HTTPException(status_code=400, detail="Invalid or expired session.")
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     
     if not user:
         raise HTTPException(status_code=404, detail="User account not found.")
-
-    # Remove code from memory
-    PENDING_2FA.pop(req.temp_token, None)
 
     user.last_login_at = datetime.utcnow()
     await db.commit()
@@ -297,6 +280,7 @@ async def get_me(user: Optional[User] = Depends(get_current_user_optional)):
             "must_change_password": user.must_change_password,
             "notify_on_available": bool(getattr(user, "notify_on_available", True)),
             "has_email": bool(user.email),
+            "permissions": effective_permissions(user),
         }
     }
 
@@ -345,8 +329,6 @@ async def change_password(
     issue_session(user, request, response)
     return {"message": "Password changed successfully"}
 
-PENDING_PASSWORD_RESET = {}
-
 class ForgotPasswordRequest(BaseModel):
     username: str
 
@@ -358,8 +340,19 @@ class ResetPasswordSubmitRequest(BaseModel):
 @router.post("/forgot-password")
 async def forgot_password_request(
     req: ForgotPasswordRequest,
+    request: Request,
     db: AsyncSession = Depends(get_async_db)
 ):
+    enforce(_forgot_ip_limiter, _client_ip(request))
+    enforce(_forgot_user_limiter, req.username.strip().lower())
+    started = time.monotonic()
+    try:
+        return await _forgot_password(req, db)
+    finally:
+        await pad_to_floor(started, FORGOT_MIN_SECONDS)
+
+
+async def _forgot_password(req: ForgotPasswordRequest, db: AsyncSession):
     # Unknown users and users without contact details get the same response as a
     # real request (a decoy temp_token that never verifies), so this endpoint is
     # not a username or contact-info oracle.
@@ -367,7 +360,7 @@ async def forgot_password_request(
     user = result.scalar_one_or_none()
     generic = {"status": "requires_verification"}
     if not user:
-        temp_token, _ = _issue_code(PENDING_PASSWORD_RESET, None)
+        temp_token = auth_challenges.decoy_token()
         return {**generic, "temp_token": temp_token}
 
     method = user.two_factor_method if user.two_factor_method != "none" else "email"
@@ -380,14 +373,14 @@ async def forgot_password_request(
             method = "phone"
         else:
             logger.info(f"[RESET_PASSWORD_CODE] User {user.username} has no email or phone; reset not possible")
-            temp_token, _ = _issue_code(PENDING_PASSWORD_RESET, None)
+            temp_token = auth_challenges.decoy_token()
             return {**generic, "temp_token": temp_token}
 
-    if not _issue_allowed("reset", user.id):
+    if not await auth_challenges.issue_allowed(db, "reset", user.id):
         logger.warning(f"[RESET_PASSWORD_CODE] Rate limit hit for user {user.username}; no code sent")
-        temp_token, _ = _issue_code(PENDING_PASSWORD_RESET, None)
+        temp_token = auth_challenges.decoy_token()
         return {**generic, "temp_token": temp_token}
-    temp_token, code = _issue_code(PENDING_PASSWORD_RESET, user.id)
+    temp_token, code = await auth_challenges.issue(db, "reset", user.id)
 
     logger.info(f"[RESET_PASSWORD_CODE] Verification code for user {user.username} sent via {method.upper()}")
 
@@ -405,17 +398,20 @@ async def forgot_password_request(
 @router.post("/reset-password")
 async def reset_password_submit(
     req: ResetPasswordSubmitRequest,
+    request: Request,
     db: AsyncSession = Depends(get_async_db)
 ):
-    pending = _check_code(
-        PENDING_PASSWORD_RESET, req.temp_token, req.code,
+    _limit_verify(request, req.temp_token)
+    user_id = await auth_challenges.verify(
+        db, "reset", req.temp_token, req.code,
         "Invalid or expired reset session.", "Incorrect verification code.",
     )
 
     if not req.new_password or len(req.new_password.strip()) < 4:
         raise HTTPException(status_code=400, detail="New password must be at least 4 characters long.")
 
-    user_id = pending["user_id"]
+    if not await auth_challenges.consume(db, req.temp_token):
+        raise HTTPException(status_code=400, detail="Invalid or expired reset session.")
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if not user:
@@ -425,5 +421,4 @@ async def reset_password_submit(
     user.must_change_password = False
     revoke_sessions(user)
     await db.commit()
-    PENDING_PASSWORD_RESET.pop(req.temp_token, None)
     return {"status": "success", "message": "Your password has been successfully reset."}

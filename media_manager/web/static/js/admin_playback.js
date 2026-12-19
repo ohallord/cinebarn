@@ -87,23 +87,23 @@ function renderAdminPlaybackTable(container) {
 
     const rowsHtml = rows.map(r => `
         <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.85rem;">
-            <td style="padding: 0.6rem 0.5rem;"><b>${escapeHtml(r.name)}</b></td>
-            <td style="padding: 0.6rem 0.5rem;"><span class="badge ${r.type === 'movie' ? 'badge-1080p' : 'badge-4k'}">${r.type === 'movie' ? 'Movie' : 'Show'}</span></td>
-            <td style="padding: 0.6rem 0.5rem;">${r.play_count}</td>
-            <td style="padding: 0.6rem 0.5rem; color: var(--text-secondary);">${formatPlaybackDate(r.last_played_at) || 'Never'}</td>
-            <td style="padding: 0.6rem 0.5rem;">${renderSourceBadges(r.sources) || '<span class="muted">—</span>'}</td>
-            <td style="padding: 0.6rem 0.5rem; color: var(--text-secondary);">${formatPlaybackDate(r.added_at) || '—'}</td>
+            <td data-label="Media Name" style="padding: 0.6rem 0.5rem;"><b>${escapeHtml(r.name)}</b></td>
+            <td data-label="Type" style="padding: 0.6rem 0.5rem;"><span class="badge ${r.type === 'movie' ? 'badge-1080p' : 'badge-4k'}">${r.type === 'movie' ? 'Movie' : 'Show'}</span></td>
+            <td data-label="Total Play Count" style="padding: 0.6rem 0.5rem;">${r.play_count}</td>
+            <td data-label="Last Play" style="padding: 0.6rem 0.5rem; color: var(--text-secondary);">${formatPlaybackDate(r.last_played_at) || 'Never'}</td>
+            <td data-label="Player(s) Played On" style="padding: 0.6rem 0.5rem;">${renderSourceBadges(r.sources) || '<span class="muted">—</span>'}</td>
+            <td data-label="Added to Library" style="padding: 0.6rem 0.5rem; color: var(--text-secondary);">${formatPlaybackDate(r.added_at) || '—'}</td>
         </tr>
     `).join('');
 
     container.innerHTML = `
         <div class="muted mb-2" style="font-size: 0.85rem;">${rows.length.toLocaleString()} shown</div>
         <div class="playback-scroll responsive-table-wrapper">
-            <table style="width: 100%; border-collapse: collapse;">
+            <table class="playback-table" style="width: 100%; border-collapse: collapse;">
                 <thead>
                     <tr style="border-bottom: 1px solid var(--border-color); text-align: left;" class="muted">${headerHtml}</tr>
                 </thead>
-                <tbody>${rowsHtml || '<tr><td colspan="6" class="muted" style="padding: 1rem;">No playback data yet - connect Plex/Emby/Jellyfin and run a sync.</td></tr>'}</tbody>
+                <tbody>${rowsHtml || '<tr><td colspan="6" data-label="" class="muted" style="padding: 1rem;">No playback data yet - connect Plex/Emby/Jellyfin and run a sync.</td></tr>'}</tbody>
             </table>
         </div>
     `;

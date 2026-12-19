@@ -4,8 +4,21 @@ This covers every way to run Media Manager: a quick local/bare-metal setup,
 Docker, and Kubernetes (via the bundled Helm chart), plus how the CLI, config,
 and integrations fit together.
 
+## Portal only (the minimum)
+
+The portal is the only required piece: library inventory, search, requests and approvals, users, calendar and trending. It needs Python (or Docker, or the Helm chart), ffmpeg for `ffprobe`, and a database file. Install it with [Quick install](#quick-install-bare-metal), set `INITIAL_ADMIN_PASSWORD` and `MEDIA_DIRECTORIES`, and sign in.
+
+To run lean, switch off the optional modules you do not need with `MM_DISABLED_FEATURES=transcode,cleanup,playback,downloads` or under Admin, Setup, Optional modules (see [configuration](configuration.md#switchable-modules)). Their routes, pages and background loops stop.
+
+Optional components, each added only if you want it:
+
+- **Watcher, mover and FileBot**: moves finished downloads into the library with a verified copy and renames with FileBot. See [Running as background services](#running-as-background-services-systemd).
+- **H.265 worker** (NVIDIA GPU host): converts H.264 to HEVC. See [H.265 transcode worker](#h265-transcode-worker-host-nvidia-gpu). The portal's `transcode` module must stay on to use it.
+
+The Helm chart deploys the portal only. The watcher and worker are host services.
+
 ## Contents
-- [Prerequisites](#prerequisites)
+- [Portal only](#portal-only-the-minimum)- [Prerequisites](#prerequisites)
 - [Quick install (bare metal)](#quick-install-bare-metal)
 - [Configuration reference](#configuration-reference)
 - [Running as background services (systemd)](#running-as-background-services-systemd)
@@ -92,6 +105,8 @@ rest runs on defaults: SQLite database, no external integrations configured.
 | `COOKIE_SECURE` | `auto` | `auto` marks the session cookie `Secure` when the request came over HTTPS (or `X-Forwarded-Proto: https` from the ingress); `true` / `false` force it |
 | `WATCHER_HEARTBEAT_TOKEN` | none | Shared secret for the host watcher's HTTP heartbeat. Set the same value on the web app and the watcher; unset, the web app rejects heartbeats (503) and the watcher skips them |
 | `JWT_EXPIRATION_HOURS` | `720` | Session token lifetime |
+| `LOG_RETENTION_DAYS` | `90` | Daily sweep deletes `app_log_events` older than this (`0` = off). `[MEDIA_REQUEST]` rows are never deleted |
+| `LOG_RETENTION_DRY_RUN` | `true` | While `true` the sweep only logs how many rows it would delete. Set `false` to delete |
 | `RP_ID` | `localhost` | WebAuthn/passkey relying party ID - set to your actual domain if using passkeys |
 | `RP_NAME` | `Media Manager Portal` | WebAuthn/passkey display name |
 | `INITIAL_ADMIN_USER` | `admin` | Bootstrap admin username (created on first login attempt if no users exist) |
@@ -143,6 +158,13 @@ otherwise takes `WATCHER_HEARTBEAT_TOKEN` from your shell or generates one. Give
 web app the same value (Helm: `secrets.WATCHER_HEARTBEAT_TOKEN`). Manage it with the
 usual `sudo systemctl {start,stop,status} media-manager-watcher` /
 `sudo journalctl -u media-manager-watcher -f`. Remove it with `./uninstall.sh`.
+
+By default the watcher uses the checkout's `media_manager/media.db`. If the web app
+runs elsewhere (container, cluster) and should share the watcher's data, run
+`MM_DB_PATH=/absolute/path/to/media.db ./install.sh` with the same file the web app
+uses (its `DB_PATH`); the script writes `Environment=DB_PATH=...` into the unit. The
+file must be on local storage (SQLite WAL does not work over NFS) and writable by the
+service user. Re-running `install.sh` without `MM_DB_PATH` goes back to the default.
 
 There's no bundled systemd unit for the web portal since most people run it
 via Docker/Kubernetes (below) - but the pattern is identical if you want one:
@@ -204,6 +226,10 @@ with `--set`):
   tag, or a registry path)
 - `env.USE_POSTGRES` / `secrets.POSTGRES_URI` - only needed if you want
   Postgres instead of the default SQLite-on-a-PVC
+- `replicaCount` - keep `1` (default). More than one is only allowed with
+  `env.USE_POSTGRES: "true"`; the chart fails to render otherwise. Set
+  `secrets.JWT_SECRET` explicitly, and use a `ReadWriteMany` config volume or set
+  `configPersistence.enabled: false` (see docs/configuration.md)
 - `mediaPersistence.mounts` - your actual media library PVCs; disabled by
   default (empty), since these are specific to your storage setup
 - `ingress.enabled` - off by default; turn on and set `ingress.host` (and

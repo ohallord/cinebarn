@@ -1,0 +1,578 @@
+[
+ {
+  "methods": [
+   "GET",
+   "HEAD"
+  ],
+  "path": "/"
+ },
+ {
+  "methods": [
+   "PUT"
+  ],
+  "path": "/api/v1/admin/features"
+ },
+ {
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "path": "/api/v1/admin/users"
+ },
+ {
+  "methods": [
+   "GET",
+   "PUT"
+  ],
+  "path": "/api/v1/admin/users/request-policy"
+ },
+ {
+  "methods": [
+   "DELETE",
+   "PUT"
+  ],
+  "path": "/api/v1/admin/users/{user_id}"
+ },
+ {
+  "methods": [
+   "PUT"
+  ],
+  "path": "/api/v1/admin/users/{user_id}/password"
+ },
+ {
+  "methods": [
+   "GET",
+   "PUT"
+  ],
+  "path": "/api/v1/admin/users/{user_id}/permissions"
+ },
+ {
+  "methods": [
+   "PUT"
+  ],
+  "path": "/api/v1/admin/users/{user_id}/role"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/change-password"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/forgot-password"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/login"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/logout"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/auth/me"
+ },
+ {
+  "methods": [
+   "PUT"
+  ],
+  "path": "/api/v1/auth/me/notifications"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/reset-password"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/verify-2fa"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/cleanup/delete"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/cleanup/settings"
+ },
+ {
+  "methods": [
+   "PUT"
+  ],
+  "path": "/api/v1/cleanup/settings/{media_type}"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/cleanup/suggestions"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/features"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/integrations/add"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/integrations/add-by-tmdb"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/add-options"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/integrations/add-tv-by-tmdb"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/artwork"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/calendar"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/config"
+ },
+ {
+  "methods": [
+   "PUT"
+  ],
+  "path": "/api/v1/integrations/config/{service_name}"
+ },
+ {
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "path": "/api/v1/integrations/directories"
+ },
+ {
+  "methods": [
+   "DELETE"
+  ],
+  "path": "/api/v1/integrations/directories/{dir_id}"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/download-queue"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/integrations/download-queue/action"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/episode-metadata"
+ },
+ {
+  "methods": [
+   "GET",
+   "HEAD"
+  ],
+  "path": "/api/v1/integrations/imgproxy"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/media-detail"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/metadata"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/my-requests"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/sabnzbd/history"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/sabnzbd/queue"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/search"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/integrations/search-trigger"
+ },
+ {
+  "methods": [
+   "GET",
+   "HEAD"
+  ],
+  "path": "/api/v1/integrations/serve-local-art"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/syncthing/downloads"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/syncthing/history"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/integrations/test/{service_name}"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/trending"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/upcoming-movies"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/upcoming-tv"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/integrations/watcher-status"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/inventory/counts"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/inventory/duplicates"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/inventory/duplicates/delete-worse"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/inventory/items"
+ },
+ {
+  "methods": [
+   "DELETE"
+  ],
+  "path": "/api/v1/inventory/items/{item_id}"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/inventory/scan"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/logs/history"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/logs/moves"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/logs/recent"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/logs/stream"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/playback/config"
+ },
+ {
+  "methods": [
+   "PUT"
+  ],
+  "path": "/api/v1/playback/config/{service_name}"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/playback/items"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/playback/series"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/playback/sync"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/playback/test/{service_name}"
+ },
+ {
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "path": "/api/v1/redownload/empty-files"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/requests"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/requests/{request_id}/approve"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/requests/{request_id}/decline"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/transcode/candidates"
+ },
+ {
+  "methods": [
+   "GET",
+   "PUT"
+  ],
+  "path": "/api/v1/transcode/control"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/transcode/dry-run"
+ },
+ {
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "path": "/api/v1/transcode/jobs"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/transcode/jobs/enqueue-all"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/transcode/jobs/{job_id}"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/transcode/jobs/{job_id}/cancel"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/transcode/jobs/{job_id}/requeue"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/transcode/preview-command/{media_item_id}"
+ },
+ {
+  "methods": [
+   "GET",
+   "POST"
+  ],
+  "path": "/api/v1/transcode/probe-backfill"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/transcode/rescore"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/transcode/settings"
+ },
+ {
+  "methods": [
+   "PUT"
+  ],
+  "path": "/api/v1/transcode/settings/{media_type}"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/transcode/status"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/transcode/worker/claim"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/transcode/worker/heartbeat"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/transcode/worker/inflight"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/transcode/worker/jobs/{job_id}/complete"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/transcode/worker/jobs/{job_id}/fail"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/transcode/worker/jobs/{job_id}/phase"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/transcode/worker/jobs/{job_id}/progress"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/version"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/watcher/heartbeat"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/manifest.webmanifest"
+ }
+]

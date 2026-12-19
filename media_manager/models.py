@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Dict, Optional
 from sqlalchemy import (
-    Column, String, Integer, BigInteger, Boolean, Text, DateTime, ForeignKey, Index, Float, text
+    Column, String, Integer, BigInteger, Boolean, Text, DateTime, ForeignKey, Index, Float, UniqueConstraint, text
 )
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
@@ -33,6 +33,11 @@ class User(Base):
     token_version = Column(Integer, nullable=False, default=0)
     # Email this user when one of their requests becomes available (My Requests toggle).
     notify_on_available = Column(Boolean, nullable=False, default=True)
+    # Bitmask from media_manager.permissions. Admins always have everything (role wins).
+    permissions = Column(Integer, nullable=False, default=3, server_default="3")  # ADD | AUTO_APPROVE
+    # Per-user request quota overrides (NULL = use the global setting; 0 = unlimited).
+    quota_movie = Column(Integer, nullable=True)
+    quota_tv = Column(Integer, nullable=True)
 
     passkeys = relationship("PasskeyCredential", back_populates="user", cascade="all, delete-orphan")
 
@@ -246,6 +251,38 @@ class ServiceHeartbeat(Base):
 
 
 
+class Request(Base):
+    """
+    One row per (user, requested title): the source of truth for My Requests,
+    the "ready" emails and (later) approval/quotas. Add endpoints upsert it and
+    still write the [MEDIA_REQUEST] log event for rollback safety. Re-requesting
+    refreshes requested_at/title rather than adding a row.
+    `dedupe_key` is request_status.dedupe_key (tmdb:N / tvdb:N / title:x), so the
+    unique constraint also covers titles with no known id. TV requests carry
+    tvdb_id (the log events never held a tmdb id for them).
+    """
+    __tablename__ = "requests"
+    __table_args__ = (UniqueConstraint("user_id", "media_type", "dedupe_key", name="uq_requests_user_type_key"),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    media_type = Column(String(16), nullable=False)  # 'movie' | 'tv'
+    tmdb_id = Column(Integer, nullable=True)
+    tvdb_id = Column(Integer, nullable=True)
+    dedupe_key = Column(String(300), nullable=False)
+    title = Column(String(255), nullable=False)
+    year = Column(Integer, nullable=True)
+    # 'pending' | 'approved' | 'declined' | 'available'. Users without AUTO_APPROVE create 'pending' rows.
+    status = Column(String(16), nullable=False, default="approved")
+    requested_at = Column(DateTime, nullable=False, default=datetime.utcnow, index=True)
+    decided_by = Column(String(36), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    arr_id = Column(Integer, nullable=True)  # Radarr/Sonarr internal id, when known
+    # JSON of everything needed to replay the add on approval (profile, root folder, seasons...).
+    payload_json = Column(Text, nullable=True)
+    decline_reason = Column(String(500), nullable=True)
+
+
 class RequestNotification(Base):
     """
     One row per (user, requested title) the "your request is ready" sweep has
@@ -361,3 +398,29 @@ class TranscodeJob(Base):
     started_at = Column(DateTime, nullable=True)
     finished_at = Column(DateTime, nullable=True)
     updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class AuthChallenge(Base):
+    """A pending 2FA-login or password-reset code. Lives in the DB (not process memory)
+    so a code issued by one portal replica can be verified by another. Neither the
+    temp_token nor the code is stored: `id` is sha256(temp_token), `code_hash` an HMAC."""
+    __tablename__ = "auth_challenges"
+
+    id = Column(String(64), primary_key=True)
+    flow = Column(String(16), nullable=False)  # '2fa' | 'reset'
+    user_id = Column(String(36), nullable=True)  # NULL = decoy that can never verify
+    code_hash = Column(String(64), nullable=False)
+    attempts = Column(Integer, nullable=False, default=0)
+    expires_at = Column(DateTime, nullable=False, index=True)
+
+
+class AuthChallengeIssue(Base):
+    """One row per issued code: the shared (cross-replica) issuance rate limit."""
+    __tablename__ = "auth_challenge_issues"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    flow = Column(String(16), nullable=False)
+    user_id = Column(String(36), nullable=False)
+    issued_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    __table_args__ = (Index("ix_auth_challenge_issues_lookup", "flow", "user_id", "issued_at"),)

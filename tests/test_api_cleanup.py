@@ -163,13 +163,13 @@ class TestCleanupDeleteEndpoint(TestApiCleanupBase):
 
     def test_blocked_when_volume_unhealthy(self):
         item_id = _seed_movie()
-        with patch("media_manager.web.api.cleanup.volume_is_healthy", return_value=False):
+        with patch("media_manager.quality.volume_is_healthy", return_value=False):
             res = self.client.post("/api/v1/cleanup/delete", json={"media_item_ids": [item_id]})
         self.assertEqual(res.status_code, 409)
 
     def test_deletes_file_and_db_row(self):
         item_id = _seed_movie()
-        with patch("media_manager.web.api.cleanup.volume_is_healthy", return_value=True), \
+        with patch("media_manager.quality.volume_is_healthy", return_value=True), \
              patch("os.path.exists", return_value=True), \
              patch("os.remove") as mock_remove:
             res = self.client.post("/api/v1/cleanup/delete", json={"media_item_ids": [item_id]})

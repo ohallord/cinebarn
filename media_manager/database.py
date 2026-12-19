@@ -139,6 +139,12 @@ _MEDIA_ITEMS_COLUMNS = [
 _EXTRA_COLUMNS = [
     ("users", "token_version", "INTEGER NOT NULL DEFAULT 0"),
     ("users", "notify_on_available", "BOOLEAN NOT NULL DEFAULT TRUE"),
+    # Existing rows get 3 (ADD | AUTO_APPROVE): no behaviour change on upgrade.
+    ("users", "permissions", "INTEGER NOT NULL DEFAULT 3"),
+    ("users", "quota_movie", "INTEGER"),
+    ("users", "quota_tv", "INTEGER"),
+    ("requests", "payload_json", "TEXT"),
+    ("requests", "decline_reason", "VARCHAR(500)"),
     ("service_heartbeats", "version", "VARCHAR(32)"),
     ("service_heartbeats", "detail_json", "TEXT"),
     ("transcode_control", "pause_on", "VARCHAR(16) NOT NULL DEFAULT 'transcode_only'"),
@@ -150,104 +156,136 @@ _EXTRA_COLUMNS = [
     ("transcode_control", "last_gpu_alert_at", "DATETIME"),
 ]
 
-async def init_db_schema():
-    """Initializes tables asynchronously"""
-    import media_manager.models  # Register all ORM models with Base.metadata
-    async with async_engine.begin() as conn:
-        try:
-            from sqlalchemy import text
-            res = await conn.execute(text("PRAGMA table_info(app_log_events)"))
-            info = res.fetchall()
-            for col in info:
-                if col[1] == "id" and "BIGINT" in str(col[2]).upper():
-                    await conn.execute(text("DROP TABLE app_log_events"))
-                    break
-        except Exception:
-            pass
-        await conn.run_sync(Base.metadata.create_all)
-        for col, col_type in [
-            ("first_name", "VARCHAR(64)"),
-            ("last_name", "VARCHAR(64)"),
-            ("phone", "VARCHAR(64)"),
-            ("two_factor_method", "VARCHAR(32) DEFAULT 'none'"),
-            ("two_factor_enabled", "BOOLEAN DEFAULT 0"),
-            ("last_login_at", "DATETIME"),
-            ("must_change_password", "BOOLEAN DEFAULT 0")
-        ]:
-            try:
-                from sqlalchemy import text
-                await conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {col_type}"))
-            except Exception:
-                pass
-        try:
-            from sqlalchemy import text
-            await conn.execute(text("ALTER TABLE metadata_cache ADD COLUMN requested_by VARCHAR(255)"))
-        except Exception:
-            pass
-        try:
-            from sqlalchemy import text
-            await conn.execute(text("ALTER TABLE integration_configs ADD COLUMN extra_json TEXT"))
-        except Exception:
-            pass
-        for col, col_type in _MEDIA_ITEMS_COLUMNS:
-            try:
-                from sqlalchemy import text
-                await conn.execute(text(f"ALTER TABLE media_items ADD COLUMN {col} {col_type}"))
-            except Exception:
-                pass
-        for table, col, col_type in _EXTRA_COLUMNS:
-            try:
-                await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}"))
-            except Exception:
-                pass
-    logger.info("Database schema initialized successfully.")
+def _admin_permissions_sql():
+    from media_manager.permissions import ALL
+    return f"UPDATE users SET permissions = {ALL} WHERE role = 'admin' AND permissions <> {ALL}"
 
-def init_db_schema_sync():
-    """Initializes tables synchronously for CLI init"""
-    import media_manager.models  # Register all ORM models with Base.metadata
+def _backfill_requests_from_logs(sync_conn):
+    """Run the idempotent requests backfill on a sync connection; never block startup."""
     try:
+        from sqlalchemy.orm import Session
+        from media_manager.web.services.request_status import backfill_requests
+        with Session(bind=sync_conn) as session:
+            added = backfill_requests(session)
+            session.commit()
+        if added:
+            logger.info(f"Backfilled {added} request(s) from [MEDIA_REQUEST] log events.")
+    except Exception as e:
+        logger.warning(f"Requests backfill skipped: {e}")
+
+# Users columns added after the table first shipped.
+_USERS_COLUMNS = [
+    ("first_name", "VARCHAR(64)"),
+    ("last_name", "VARCHAR(64)"),
+    ("phone", "VARCHAR(64)"),
+    ("two_factor_method", "VARCHAR(32) DEFAULT 'none'"),
+    ("two_factor_enabled", "BOOLEAN DEFAULT 0"),
+    ("last_login_at", "DATETIME"),
+    ("must_change_password", "BOOLEAN DEFAULT 0"),
+]
+
+# Every pod runs the schema init at startup (and the CLI runs it per command). On Postgres
+# the whole init holds this advisory lock, so pods that start together take turns instead
+# of racing CREATE TABLE / ALTER TABLE / the backfills.
+SCHEMA_LOCK_KEY = 0x6D6D5363  # "mmSc"
+
+
+def _all_column_migrations():
+    return (
+        [("users", c, t) for c, t in _USERS_COLUMNS]
+        + [("metadata_cache", "requested_by", "VARCHAR(255)"),
+           ("integration_configs", "extra_json", "TEXT")]
+        + [("media_items", c, t) for c, t in _MEDIA_ITEMS_COLUMNS]
+        + list(_EXTRA_COLUMNS)
+    )
+
+
+def _pg_ddl_type(col_type: str) -> str:
+    """The migration lists are written in SQLite dialect; translate for Postgres."""
+    out = col_type.replace("DATETIME", "TIMESTAMP")
+    if "BOOLEAN" in out:
+        out = out.replace("DEFAULT 0", "DEFAULT FALSE").replace("DEFAULT 1", "DEFAULT TRUE")
+    return out
+
+
+def _take_schema_lock(conn) -> None:
+    """Postgres only: block until no other pod is initialising. Held to the end of the
+    transaction, and dropped automatically if this process dies."""
+    if conn.dialect.name == "postgresql":
         from sqlalchemy import text
-        with sync_engine.connect() as conn:
-            res = conn.execute(text("PRAGMA table_info(app_log_events)"))
-            info = res.fetchall()
-            for col in info:
+        conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": SCHEMA_LOCK_KEY})
+
+
+def _add_column_if_missing(conn, table: str, col: str, col_type: str, existing: set) -> None:
+    """Idempotent, race-tolerant ADD COLUMN. Postgres uses IF NOT EXISTS (and the schema
+    lock); SQLite checks first and treats 'duplicate column' from a racing process as done."""
+    from sqlalchemy import text
+    if conn.dialect.name == "postgresql":
+        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {_pg_ddl_type(col_type)}"))
+        return
+    if col in existing:
+        return
+    try:
+        with conn.begin_nested():
+            conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}"))
+    except Exception as e:
+        if "duplicate column" not in str(e).lower():
+            logger.warning(f"Could not add column {table}.{col}: {e}")
+
+
+def _apply_schema(conn) -> None:
+    """Create tables and add late columns. Safe to run repeatedly and concurrently."""
+    import media_manager.models  # Register all ORM models with Base.metadata
+    from sqlalchemy import inspect, text
+    _take_schema_lock(conn)
+    if conn.dialect.name != "postgresql":
+        # Old SQLite databases had a BIGINT id here, which cannot autoincrement.
+        try:
+            for col in conn.execute(text("PRAGMA table_info(app_log_events)")).fetchall():
                 if col[1] == "id" and "BIGINT" in str(col[2]).upper():
                     conn.execute(text("DROP TABLE app_log_events"))
                     break
-    except Exception:
-        pass
-    Base.metadata.create_all(bind=sync_engine)
-    with sync_engine.connect() as conn:
-        from sqlalchemy import text
-        for col, col_type in [
-            ("first_name", "VARCHAR(64)"),
-            ("last_name", "VARCHAR(64)"),
-            ("phone", "VARCHAR(64)"),
-            ("two_factor_method", "VARCHAR(32) DEFAULT 'none'"),
-            ("two_factor_enabled", "BOOLEAN DEFAULT 0"),
-            ("last_login_at", "DATETIME"),
-            ("must_change_password", "BOOLEAN DEFAULT 0")
-        ]:
-            try:
-                conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {col_type}"))
-            except Exception:
-                pass
-        try:
-            conn.execute(text("ALTER TABLE metadata_cache ADD COLUMN requested_by VARCHAR(255)"))
         except Exception:
             pass
-        try:
-            conn.execute(text("ALTER TABLE integration_configs ADD COLUMN extra_json TEXT"))
-        except Exception:
-            pass
-        for col, col_type in _MEDIA_ITEMS_COLUMNS:
-            try:
-                conn.execute(text(f"ALTER TABLE media_items ADD COLUMN {col} {col_type}"))
-            except Exception:
-                pass
-        for table, col, col_type in _EXTRA_COLUMNS:
-            try:
-                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}"))
-            except Exception:
-                pass
+    Base.metadata.create_all(bind=conn, checkfirst=True)
+    inspector = inspect(conn)
+    columns = {}
+    for table, col, col_type in _all_column_migrations():
+        if table not in columns:
+            columns[table] = {c["name"] for c in inspector.get_columns(table)}
+        _add_column_if_missing(conn, table, col, col_type, columns[table])
+
+
+def _apply_backfills(conn) -> None:
+    from sqlalchemy import text
+    _take_schema_lock(conn)
+    try:
+        with conn.begin_nested():
+            conn.execute(text(_admin_permissions_sql()))
+    except Exception as e:
+        logger.warning(f"Admin permissions backfill skipped: {e}")
+    # Savepoint: a backfill failure must never roll back the permissions update above.
+    try:
+        with conn.begin_nested():
+            _backfill_requests_from_logs(conn)
+    except Exception as e:
+        logger.warning(f"Requests backfill skipped: {e}")
+
+
+async def init_db_schema():
+    """Initializes tables asynchronously"""
+    async with async_engine.begin() as conn:
+        await conn.run_sync(_apply_schema)
+    # Own transaction: a backfill failure must never roll back the schema work above.
+    async with async_engine.begin() as conn:
+        await conn.run_sync(_apply_backfills)
+    logger.info("Database schema initialized successfully.")
+
+
+def init_db_schema_sync():
+    """Initializes tables synchronously for CLI init"""
+    with sync_engine.begin() as conn:
+        _apply_schema(conn)
+    with sync_engine.begin() as conn:
+        _apply_backfills(conn)
     logger.info("Synchronous database schema initialized.")

@@ -17,6 +17,7 @@ from media_manager.integrations.jellyfin import JellyfinClient
 # the pooled client web/app.py's lifespan assigns onto the module *after*
 # import time - the same reason metadata_sync.py imports integrations this way.
 from media_manager.web.api import integrations as integrations_module
+from media_manager.web.services.leader import NON_LEADER_RETRY_SECONDS, leadership
 
 logger = logging.getLogger(__name__)
 
@@ -135,5 +136,8 @@ async def playback_sync_scheduler():
     await asyncio.sleep(300)
     interval_hours = int(os.getenv("PLAYBACK_SYNC_INTERVAL_HOURS", "6"))
     while True:
-        await run_playback_sync()
-        await asyncio.sleep(interval_hours * 3600)
+        from media_manager import features
+        async with leadership("playback_sync") as is_leader:
+            if is_leader and await features.is_enabled("playback", fresh=True):
+                await run_playback_sync()
+        await asyncio.sleep(interval_hours * 3600 if is_leader else NON_LEADER_RETRY_SECONDS)

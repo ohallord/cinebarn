@@ -5,10 +5,12 @@ from sqlalchemy import select
 from media_manager.database import AsyncSessionLocal
 from media_manager.models import MediaItem, MetadataCache, MovieCastCache
 from media_manager.web.api.integrations import _populate_media_details
+from media_manager.web.services.leader import NON_LEADER_RETRY_SECONDS, leadership, still_leader
 
 logger = logging.getLogger(__name__)
 
-async def run_metadata_sync():
+async def run_metadata_sync(require_leadership: bool = False):
+    # require_leadership: the scheduler's run; stop between batches if the lock was lost.
     logger.info("Starting weekly metadata sync background task...")
     try:
         async with AsyncSessionLocal() as db:
@@ -66,6 +68,9 @@ async def run_metadata_sync():
             
             # Process in small chunks to prevent SQLite lock contention
             for chunk_start in range(0, len(filtered_items), 5):
+                if require_leadership and not await still_leader("metadata_sync"):
+                    logger.warning("Metadata sync stopped: this replica is no longer the leader.")
+                    return
                 chunk = filtered_items[chunk_start:chunk_start+5]
                 await _populate_media_details(chunk, db)
                 await asyncio.sleep(2.0)  # Wait 2 seconds between chunks to allow regular API requests to write/read
@@ -78,6 +83,9 @@ async def weekly_metadata_sync_scheduler():
     # Delay initial sync by 1 hour on startup to prevent lock contention and boot latency
     await asyncio.sleep(3600)
     while True:
-        await run_metadata_sync()
-        # Sleep for 7 days (604800 seconds)
-        await asyncio.sleep(604800)
+        async with leadership("metadata_sync") as is_leader:
+            if is_leader:
+                await run_metadata_sync(require_leadership=True)
+        # Sleep for 7 days (604800 seconds); a replica that is not the leader retries
+        # sooner so it can take over if the leader goes away.
+        await asyncio.sleep(604800 if is_leader else NON_LEADER_RETRY_SECONDS)

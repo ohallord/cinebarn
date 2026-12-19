@@ -1,0 +1,44 @@
+---
+title: Users and security
+description: Manage Media Manager accounts, passkeys and 2FA, understand the fail-closed bootstrap, and put the portal behind HTTPS.
+---
+
+# Users and security
+
+## Accounts
+
+**Admin → Users** creates accounts, shows last-login times, forces a password reset, and disables accounts. Roles are admin and user. Admin actions need the admin role.
+
+Sign-in supports passwords, WebAuthn passkeys and 2FA. After an admin changes a password, that user must set a new one. Changing a password signs out every other session. Disabled accounts cannot sign in.
+
+## Permissions, approval and quotas
+
+Each user has a set of permissions: add titles, auto-approve, manage requests, manage library, transcode, manage users and admin. Admins hold all of them. After an upgrade every existing user keeps adding directly (add plus auto-approve), so nothing changes until you lower it.
+
+- A user without auto-approve creates a pending request. Nothing is sent to Radarr or Sonarr until someone with manage-requests approves it (`POST /api/v1/requests/{id}/approve`) or declines it (`.../decline`, with an optional reason). The requester gets an email either way if email is set up and they have not opted out.
+- Set permissions per user with `PUT /api/v1/admin/users/{id}/permissions`. You cannot edit your own permissions, you can only grant or revoke permissions you hold, and only an admin can grant or revoke admin or manage-users.
+- `PUT /api/v1/admin/users/request-policy` (admin) sets the default permissions for new users and the request quotas (`quota_movie_limit`, `quota_tv_limit`, `quota_days`; 0 means unlimited). Per-user quota overrides go through the permissions endpoint. Admins and request managers are exempt from quotas; at the limit a user gets a 429 with a clear message.
+
+### Approving requests and editing permissions in the UI
+
+- **Approvals** (nav link, or More on a phone) is visible to admins and anyone with manage-requests. It lists pending requests first with the requester, title, type, folder, quality profile, seasons and date; filter by status. Approve adds the title to Radarr or Sonarr; Decline asks for an optional reason in a dialog and the requester sees it under My Requests. The nav badge shows the pending count. If someone else decided first you get a "no longer pending" message; if Radarr or Sonarr refuses, the request stays pending.
+- **Users** > Edit has a Permissions box with a checkbox per permission and movie/TV quota overrides (blank uses the global limit, 0 is unlimited). Controls you cannot change are disabled: your own account, admin accounts (unless you are an admin), permissions you do not hold, and admin or manage-users (admins only). The server enforces the same rules.
+- **Users** > "New-user defaults and quotas" sets the permissions new accounts get and the global quotas. Only an admin can save it.
+
+## Recovery codes
+
+Forgot Password and 2FA use one-time codes sent by email or SMS. Codes expire after 10 minutes and lock after 5 wrong guesses. Pending codes are held in memory, so a restart cancels them.
+
+## Defaults that fail closed
+
+- There is no default admin password. Without `INITIAL_ADMIN_PASSWORD` no admin exists.
+- There is no default `JWT_SECRET`. If unset, a random one is generated and saved with mode 0600 next to the database.
+- Integration credentials are stored encrypted.
+
+## Put it behind HTTPS
+
+The portal is not defended against being exposed to the internet without TLS. Terminate TLS at a reverse proxy or the Helm ingress. With `COOKIE_SECURE=auto`, the session cookie is marked `Secure` when the request arrives over HTTPS or with `X-Forwarded-Proto: https`. Set `RP_ID` to your domain if you use passkeys.
+
+By default anyone signed in can add titles to Radarr or Sonarr without approval. Remove auto-approve from a user (or lower the default for new users) to put their requests in the approval queue.
+
+The full list of controls and what is out of scope is in the [threat model](../THREAT_MODEL.md). Report vulnerabilities through the repository's [security policy](https://github.com/ohallord/media-manager/security/policy), not a public issue.

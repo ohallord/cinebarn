@@ -5,6 +5,7 @@ import os
 import time
 from typing import Any, Dict, List, Optional
 
+from media_manager.features import require_feature
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +24,7 @@ router = APIRouter(
     prefix="/api/v1/transcode",
     tags=["transcode"],
     # Admin-only: cleanup/migration expose library paths and destructive actions.
-    dependencies=[Depends(get_admin_user)],
+    dependencies=[Depends(get_admin_user), Depends(require_feature("transcode"))],
 )
 
 

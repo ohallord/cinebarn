@@ -1,17 +1,22 @@
 import unittest
 import asyncio
+import time
 from datetime import datetime
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from unittest.mock import patch
+from sqlalchemy import delete, select, update
 
 from media_manager.web.app import app
 from media_manager.database import AsyncSessionLocal
-from media_manager.models import User
+from media_manager.models import AuthChallenge, AuthChallengeIssue, User
+from media_manager.web.services import auth_challenges
 from media_manager.web.services.auth import hash_password, create_access_token
 
 
 class TestApiAuth(unittest.TestCase):
     def setUp(self):
+        from media_manager.web.api import auth as auth_module
+        auth_module.reset_rate_limiters()
         self.client = TestClient(app)
 
     def test_unauthenticated_me(self):
@@ -99,6 +104,30 @@ class TestApiAuth(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
 
 
+FIXED_CODE = "424242"
+
+
+async def _challenge_row(temp_token):
+    async with AsyncSessionLocal() as db:
+        return (await db.execute(
+            select(AuthChallenge).where(AuthChallenge.id == auth_challenges.hash_token(temp_token))
+        )).scalar_one_or_none()
+
+
+async def _expire_challenge(temp_token):
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(AuthChallenge).where(
+            AuthChallenge.id == auth_challenges.hash_token(temp_token)).values(expires_at=datetime(2000, 1, 1)))
+        await db.commit()
+
+
+async def _clear_challenges():
+    async with AsyncSessionLocal() as db:
+        await db.execute(delete(AuthChallenge))
+        await db.execute(delete(AuthChallengeIssue))
+        await db.commit()
+
+
 class TestApiAuthWithRealUser(unittest.TestCase):
     """
     Exercises the full login / 2FA / forgot-password / reset-password flows
@@ -112,8 +141,14 @@ class TestApiAuthWithRealUser(unittest.TestCase):
         self.client = TestClient(app)
         self.password = "InitialPass123"
         from media_manager.web.api import auth as auth_module
-        getattr(auth_module, "CODE_ISSUE_LOG", {}).clear()
+        auth_module.reset_rate_limiters()
+        auth_challenges._last_purge = float("-inf")
+        asyncio.run(_clear_challenges())
         asyncio.run(self._cleanup())
+        # The code is stored hashed, so tests pin it instead of reading it back.
+        patcher = patch.object(auth_challenges, "new_code", return_value=FIXED_CODE)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         asyncio.run(self._cleanup())
@@ -181,7 +216,7 @@ class TestApiAuthWithRealUser(unittest.TestCase):
             "/api/v1/auth/login", json={"username": self.USERNAME, "password": self.password}
         )
         temp_token = login_resp.json()["temp_token"]
-        real_code = auth_module.PENDING_2FA[temp_token]["code"]
+        real_code = FIXED_CODE
 
         wrong_resp = self.client.post(
             "/api/v1/auth/verify-2fa", json={"temp_token": temp_token, "code": "000000"}
@@ -326,7 +361,7 @@ class TestApiAuthWithRealUser(unittest.TestCase):
         forgot_data = forgot_resp.json()
         self.assertEqual(forgot_data["status"], "requires_verification")
         temp_token = forgot_data["temp_token"]
-        real_code = auth_module.PENDING_PASSWORD_RESET[temp_token]["code"]
+        real_code = FIXED_CODE
 
         wrong_code = self.client.post(
             "/api/v1/auth/reset-password",
@@ -362,7 +397,7 @@ class TestApiAuthWithRealUser(unittest.TestCase):
         from media_manager.web.api import auth as auth_module
         resp = self.client.post("/api/v1/auth/forgot-password", json={"username": self.USERNAME})
         temp_token = resp.json()["temp_token"]
-        return temp_token, auth_module.PENDING_PASSWORD_RESET[temp_token]["code"]
+        return temp_token, FIXED_CODE
 
     def test_reset_password_locks_token_after_max_attempts(self):
         # Security review 2026-11-07 HIGH 1: unlimited guesses against one token.
@@ -381,44 +416,43 @@ class TestApiAuthWithRealUser(unittest.TestCase):
             json={"temp_token": temp_token, "code": real_code, "new_password": "BrandNewPass1"},
         )
         self.assertEqual(r.status_code, 400)
-        self.assertNotIn(temp_token, auth_module.PENDING_PASSWORD_RESET)
+        self.assertEqual(asyncio.run(_challenge_row(temp_token)).attempts, auth_module.MAX_CODE_ATTEMPTS)
 
     def test_reset_codes_per_user_are_rate_limited(self):
         # Re-requesting tokens must not give an unlimited guess budget.
         from media_manager.web.api import auth as auth_module
-        auth_module.CODE_ISSUE_LOG.clear()
+        asyncio.run(_clear_challenges())
         asyncio.run(self._create_user())
         tokens = []
         for _ in range(auth_module.MAX_CODES_PER_WINDOW + 1):
             r = self.client.post("/api/v1/auth/forgot-password", json={"username": self.USERNAME})
             self.assertEqual(r.status_code, 200)
             tokens.append(r.json()["temp_token"])
-        real = [t for t in tokens if auth_module.PENDING_PASSWORD_RESET.get(t, {}).get("user_id")]
+        real = [t for t in tokens if (asyncio.run(_challenge_row(t)) or AuthChallenge()).user_id]
         self.assertEqual(len(real), auth_module.MAX_CODES_PER_WINDOW)
-        auth_module.CODE_ISSUE_LOG.clear()
+        asyncio.run(_clear_challenges())
 
     def test_2fa_codes_per_user_are_rate_limited(self):
         from media_manager.web.api import auth as auth_module
-        auth_module.CODE_ISSUE_LOG.clear()
+        asyncio.run(_clear_challenges())
         asyncio.run(self._create_user(two_factor_enabled=True, two_factor_method="phone"))
         for _ in range(auth_module.MAX_CODES_PER_WINDOW):
             r = self.client.post("/api/v1/auth/login", json={"username": self.USERNAME, "password": self.password})
             self.assertEqual(r.status_code, 200)
         r = self.client.post("/api/v1/auth/login", json={"username": self.USERNAME, "password": self.password})
         self.assertEqual(r.status_code, 429)
-        auth_module.CODE_ISSUE_LOG.clear()
+        asyncio.run(_clear_challenges())
 
     def test_reset_password_code_expires(self):
         from media_manager.web.api import auth as auth_module
         asyncio.run(self._create_user())
         temp_token, real_code = self._forgot()
-        auth_module.PENDING_PASSWORD_RESET[temp_token]["expires_at"] = 0
+        asyncio.run(_expire_challenge(temp_token))
         r = self.client.post(
             "/api/v1/auth/reset-password",
             json={"temp_token": temp_token, "code": real_code, "new_password": "BrandNewPass1"},
         )
         self.assertEqual(r.status_code, 400)
-        self.assertNotIn(temp_token, auth_module.PENDING_PASSWORD_RESET)
 
     def test_2fa_locks_token_after_max_attempts(self):
         from media_manager.web.api import auth as auth_module
@@ -427,7 +461,7 @@ class TestApiAuthWithRealUser(unittest.TestCase):
             "/api/v1/auth/login", json={"username": self.USERNAME, "password": self.password}
         )
         temp_token = login.json()["temp_token"]
-        real_code = auth_module.PENDING_2FA[temp_token]["code"]
+        real_code = FIXED_CODE
         wrong = "000000" if real_code != "000000" else "111111"
         for _ in range(auth_module.MAX_CODE_ATTEMPTS):
             r = self.client.post("/api/v1/auth/verify-2fa", json={"temp_token": temp_token, "code": wrong})
@@ -442,10 +476,94 @@ class TestApiAuthWithRealUser(unittest.TestCase):
             "/api/v1/auth/login", json={"username": self.USERNAME, "password": self.password}
         )
         temp_token = login.json()["temp_token"]
-        real_code = auth_module.PENDING_2FA[temp_token]["code"]
-        auth_module.PENDING_2FA[temp_token]["expires_at"] = 0
+        real_code = FIXED_CODE
+        asyncio.run(_expire_challenge(temp_token))
         r = self.client.post("/api/v1/auth/verify-2fa", json={"temp_token": temp_token, "code": real_code})
         self.assertEqual(r.status_code, 400)
+
+    def test_2fa_code_from_one_instance_verifies_on_a_second_fresh_session(self):
+        asyncio.run(self._create_user(two_factor_enabled=True, two_factor_method="phone"))
+        login = self.client.post(
+            "/api/v1/auth/login", json={"username": self.USERNAME, "password": self.password}
+        )
+        temp_token = login.json()["temp_token"]
+        row = asyncio.run(_challenge_row(temp_token))
+        self.assertNotIn(FIXED_CODE, row.code_hash)
+        self.assertNotEqual(row.id, temp_token)
+        other_replica = TestClient(app)  # a fresh client: no cookies, no shared in-process state
+        good = other_replica.post("/api/v1/auth/verify-2fa", json={"temp_token": temp_token, "code": FIXED_CODE})
+        self.assertEqual(good.status_code, 200)
+        self.assertEqual(good.json()["status"], "success")
+        # Single use, on every instance.
+        again = self.client.post("/api/v1/auth/verify-2fa", json={"temp_token": temp_token, "code": FIXED_CODE})
+        self.assertEqual(again.status_code, 400)
+
+    def test_reset_code_from_one_instance_verifies_on_a_second_fresh_session(self):
+        asyncio.run(self._create_user())
+        temp_token = self.client.post(
+            "/api/v1/auth/forgot-password", json={"username": self.USERNAME}).json()["temp_token"]
+        other_replica = TestClient(app)
+        ok = other_replica.post("/api/v1/auth/reset-password", json={
+            "temp_token": temp_token, "code": FIXED_CODE, "new_password": "BrandNewPass1"})
+        self.assertEqual(ok.status_code, 200)
+
+    def test_forgot_password_known_and_unknown_take_the_same_time_and_answer_the_same(self):
+        from media_manager.web.api import auth as auth_module
+        asyncio.run(self._create_user())
+        results = {}
+        for name in (self.USERNAME, "no-such-user-xyz"):
+            t0 = time.monotonic()
+            r = self.client.post("/api/v1/auth/forgot-password", json={"username": name})
+            results[name] = (time.monotonic() - t0, r.status_code, sorted(r.json()), len(r.json()["temp_token"]))
+        for elapsed, status_code, keys, token_len in results.values():
+            self.assertGreaterEqual(elapsed, auth_module.FORGOT_MIN_SECONDS)
+        self.assertEqual(results[self.USERNAME][1:], results["no-such-user-xyz"][1:])
+
+    def test_unknown_username_writes_nothing(self):
+        self.client.post("/api/v1/auth/forgot-password", json={"username": "no-such-user-xyz"})
+
+        async def counts():
+            async with AsyncSessionLocal() as db:
+                return (len((await db.execute(select(AuthChallenge))).scalars().all()),
+                        len((await db.execute(select(AuthChallengeIssue))).scalars().all()))
+        self.assertEqual(asyncio.run(counts()), (0, 0))
+
+    def test_forgot_password_per_username_limit_returns_429_with_retry_after(self):
+        from media_manager.web.api import auth as auth_module
+        with patch.object(auth_module, "FORGOT_MIN_SECONDS", 0):
+            for _ in range(10):  # more than the 5 codes/window rule, so honest retries pass
+                self.assertEqual(self.client.post(
+                    "/api/v1/auth/forgot-password", json={"username": "Flood-User"}).status_code, 200)
+            r = self.client.post("/api/v1/auth/forgot-password", json={"username": "flood-user"})
+            self.assertEqual(r.status_code, 429)
+            self.assertGreaterEqual(int(r.headers["Retry-After"]), 1)
+            # a different username from the same IP is still served
+            self.assertEqual(self.client.post(
+                "/api/v1/auth/forgot-password", json={"username": "someone-else"}).status_code, 200)
+
+    def test_forgot_password_per_ip_limit(self):
+        from media_manager.web.api import auth as auth_module
+        with patch.object(auth_module, "FORGOT_MIN_SECONDS", 0):
+            codes = [self.client.post("/api/v1/auth/forgot-password", json={"username": f"u{i}"}).status_code
+                     for i in range(31)]
+        self.assertEqual(codes[:30], [200] * 30)
+        self.assertEqual(codes[30], 429)
+
+    def test_verify_endpoints_are_limited_per_token_and_per_ip(self):
+        token = "0" * 48
+        codes = [self.client.post("/api/v1/auth/verify-2fa", json={"temp_token": token, "code": "1"}).status_code
+                 for _ in range(11)]
+        self.assertEqual(codes[:10], [400] * 10)
+        self.assertEqual(codes[10], 429)
+        r = self.client.post("/api/v1/auth/reset-password",
+                             json={"temp_token": token, "code": "1", "new_password": "abcdef"})
+        self.assertEqual(r.status_code, 429)
+        self.assertIn("Retry-After", r.headers)
+        from media_manager.web.api import auth as auth_module
+        auth_module.reset_rate_limiters()
+        codes = [self.client.post("/api/v1/auth/verify-2fa", json={"temp_token": f"{i:048x}", "code": "1"}).status_code
+                 for i in range(61)]
+        self.assertEqual(codes[60], 429)
 
     def test_bypass_reset_password_endpoint_gone(self):
         asyncio.run(self._create_user())

@@ -1,24 +1,26 @@
 # Features
 
-The full feature list. The [README](../README.md) covers the five main ones.
+The full feature list. The [home page](index.md) covers the main ones.
 
 ## Web portal
 
-Single page app with a text top nav (Library, Find, Requests, Calendar, Help, and Admin for operators). On a phone those links sit in a bottom bar. Admin opens Setup, Paths, Users, Playback, Downloads, Duplicates, Cleanup, H.265, and Logs. Light/Dark/System theme modes.
+Single page app with a text top nav (Library, Find, Requests, Calendar, Help, and Admin for operators). On a phone the bottom bar has five tabs (Library, Find, Requests, Calendar, More); More holds theme, change password, Help, the admin pages, and sign out, and the top bar slides away as you scroll down. On a phone, Library shows a three-column poster grid; resolution, sort (title, recently added, largest, best quality) and the Scoring Guide sit behind one Filter chip that opens a bottom sheet and names what's active (for example "Filter · 4K"), and A–Z is a thin index on the right edge you can tap or drag. Coming Soon and Search fold their controls into one row and scroll to the results after a search; on Users, Delete is in a ⋯ menu. Touch targets on these views are at least 44px. Library cards on a phone show only poster, resolution and title; the playback line and Plex badge moved to the detail sheet, which also has a Delete File button per file (same typed confirmation). The portal is installable: Add to Home Screen opens it full screen without browser chrome, in the app's colours (the status bar follows the Light/Dark pick), with its content clear of the notch and home indicator. Admin opens Setup, Paths, Users, Playback, Downloads, Duplicates, Cleanup, H.265, and Logs. Light/Dark/System theme modes.
 
-The logo (`media_manager/web/static/img/logo.svg`) is three spines on a shelf: the tall one carries a play symbol and the right one leans in, like a new file being filed. It is the favicon (SVG, plus a 180px `apple-touch-icon.png`), the header mark (inline, drawn in the theme's accent color), and the sign-in logo.
+The logo (`media_manager/web/static/img/logo.svg`) is three spines on a shelf: the tall one carries a play symbol and the right one leans in, like a new file being filed. It is the favicon (SVG, plus a 180px `apple-touch-icon.png` and the 192/512px and maskable install icons in `/manifest.webmanifest`), the header mark (inline, drawn in the theme's accent color), and the sign-in logo.
 
 ## Media inventory and search
 
-Scans all mounted media directories into SQLite/PostgreSQL, extracting technical metadata (resolution, audio codecs, channels, bitrate, size, creation date) with instant real-time search. Unified Search (local + Radarr/Sonarr) time-boxes remote lookup and TMDb card enrichment so a broad query like "batman" returns JSON instead of a gateway HTML error.
+Scans all mounted media directories into SQLite/PostgreSQL, extracting technical metadata (resolution, audio codecs, channels, bitrate, size, creation date) with instant real-time search. Unified Search (local + Radarr/Sonarr) time-boxes remote lookup and TMDb card enrichment so a broad query like "batman" returns JSON instead of a gateway HTML error. Remote results are hidden only when they are the same title as an owned item (matched by tmdbId/tvdbId, else exact normalized title), so owning "Dune" still shows "Dune: Part Two".
 
 ## Duplicate detection
 
-Groups duplicate media files, ranks them by quality score (4K > 1080p, Atmos > TrueHD > DTS, bitrate tie-breaker), and highlights the best version.
+Groups duplicate media files, ranks them by quality score (4K > 1080p, Atmos > TrueHD > DTS, bitrate tie-breaker), and highlights the best version. Delete-Worse keeps an organized season/movie-folder copy over a loose library-root file, never deletes a multi-episode file, and has a dry run (`delete-worse?dry_run=true`).
+
+TV episodes are matched by show (from the show folder or the `Show - 1x02` filename) plus season and episode, so a loose download and the library copy group together, and different shows that share an episode title do not.
 
 ## Quality-based file mover
 
-Monitors source directories for new files. Verifies copy file size matching (`[COPY_VERIFIED]`) before safely truncating source files (`[SOURCE_TRUNCATED]`).
+Monitors source directories for new files. Verifies copy file size matching (`[COPY_VERIFIED]`) before safely truncating source files (`[SOURCE_TRUNCATED]`). TV episodes are matched against the library by series + season + episode and copied into the show's season folder (`Show/Season N/`), never loose into the library root.
 
 ## Live log viewer and audit trail
 
@@ -27,6 +29,8 @@ Streams live structured log events via Server-Sent Events (SSE) and records comp
 ## Authentication, roles, and recovery
 
 Password and WebAuthn / Passkey authentication, 2FA, forced password reset after an admin-initiated change, and self-service **Forgot Password** recovery (via email/SMS verification code). Verification codes expire after 10 minutes and lock after 5 wrong guesses. Changing a password signs out every other session; disabled accounts cannot sign in.
+
+**Permissions, approval and quotas**: each user has a set of permissions (add titles, auto-approve, manage requests, manage library, transcode, manage users, admin). Admins hold all of them. A user without auto-approve gets a pending request instead of an immediate add; a user with "manage requests" approves or declines it, the requester is emailed, and approval adds the title to Radarr or Sonarr with the options chosen at request time. Optional movie and TV request quotas (per rolling window, with per-user overrides) return a clear error once reached; admins and request managers are exempt. Existing users keep adding directly after an upgrade. The UI covers it: an Approvals page (permission-gated, with a pending-count badge, approve, and decline with a reason), permission checkboxes and quota overrides in the user editor, a "New-user defaults and quotas" panel, and Pending/Declined badges in My Requests.
 
 ## Radarr, Sonarr, and SABnzbd integrations
 
@@ -52,7 +56,7 @@ TMDb-powered "popular right now" discovery for movies/TV, independent of release
 
 ## Title detail with similar and recommended titles
 
-Click any poster/title (Search, Coming Soon, Trending, Calendar) for a full detail view with a "More Like This" row for further discovery. Movies that belong to a TMDb collection also show the whole collection with how many you own (e.g. "you own 4 of 9").
+Click any poster/title (Search, Coming Soon, Trending, Calendar) for a full detail view with a "More Like This" row for further discovery. Movies that belong to a TMDb collection also show the whole collection with how many you own (e.g. "you own 4 of 9"). The sheet closes on the phone back swipe, Escape, the close button, a backdrop tap and any route change, and locks background scroll while open.
 
 ## Disk space monitoring
 
@@ -82,6 +86,10 @@ Finds library files that are 0-byte placeholders and, with one admin click on th
 
 Converts h264/XviD files to HEVC on the host's NVIDIA GPU to reclaim space - dry-run savings report, a hand-picked pilot, then the whole library biggest-wins-first. In full mode, new downloads are auto-queued after they have settled for an hour. The page shows total space saved and how much is actually freed once kept originals expire. Every file is verified before it replaces the original (kept for a configurable number of days), the worker yields the GPU to Plex/Jellyfin/Emby and never swaps a file someone is watching, and admins get daily summary and failure emails, plus an alert when the GPU becomes unusable (an optional nightly timer reboots the host at 03:30 to fix an NVIDIA driver mismatch).
 
+## Switchable modules
+
+Run the portal alone (library, search, requests, users) and turn off what you do not use: H.265 migration, cleanup and duplicates, playback sync, and the download queue with its alerts. Admins toggle them under Admin, Setup, Optional modules with no restart; `MM_DISABLED_FEATURES` forces modules off at deploy time. Everything is on by default. See [configuration](configuration.md#switchable-modules).
+
 ## Codec metadata
 
 Every scan records each file's real video codec, HDR format (SDR/HDR10/HLG/Dolby Vision + profile), bit depth, video bitrate, container, duration and stream counts. The H.265 migration uses these columns to pick candidates. Admins can backfill existing rows via `POST /api/v1/transcode/probe-backfill`.
@@ -99,6 +107,8 @@ python3 main.py scan              # Scan all MEDIA_DIRECTORIES into the inventor
 python3 main.py sync-metadata     # Refresh cached TMDb metadata/cast/trailers
 python3 main.py sync-playback     # Pull play counts/last-played from Plex/Emby/Jellyfin
 python3 main.py redownload-empty  # Preview re-downloading 0-byte library files (--yes to trigger)
+python3 main.py dedupe-preview    # Print the Delete-Worse keep/delete plan per duplicate group (deletes nothing)
+python3 main.py fix-storage-volumes    # Re-resolve each row's storage volume from its path (dry run; --apply writes)
 python3 main.py transcode-worker  # Host H.265 NVENC worker (normally runs as media-manager-transcoder.service)
 bash scripts/fix_permissions.sh    # Report root-owned library files (sudo ... --apply to give them back to the media user)
 bash scripts/run_tests.sh         # Run the automated test suite (isolated DB)
