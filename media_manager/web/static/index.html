@@ -3,10 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Media Manager Web Portal</title>
+    <title>Reelhouse Web Portal</title>
     <link rel="icon" type="image/svg+xml" href="/static/img/logo.svg">
     <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
-    <link rel="stylesheet" href="/static/css/main.css?v=shelf8">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3ecdf">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1714">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Reelhouse">
+    <link rel="stylesheet" href="/static/css/main.css?v=polish1">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
@@ -16,15 +23,14 @@
         <header class="shelf-bar">
             <a class="shelf-brand" href="#inventory">
                 <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-                    <defs><mask id="mm-play-header"><rect width="64" height="64" fill="#fff"/><path d="M28.5 23 L36 30 L28.5 37 Z" fill="#000"/></mask></defs>
+                    <defs><mask id="rh-header-m"><rect width="64" height="64" fill="#fff"/><circle cx="32" cy="29" r="8" fill="#000"/><path d="M27 38 L39 44 L27 50 Z" fill="#000"/></mask></defs>
                     <g fill="currentColor">
-                        <rect x="13" y="25" width="9" height="21" rx="2"/>
-                        <rect x="25" y="14" width="13" height="32" rx="2" mask="url(#mm-play-header)"/>
-                        <rect x="41" y="22" width="8" height="24" rx="2" transform="rotate(-8 49 46)"/>
-                        <rect x="10" y="48" width="44" height="4" rx="2"/>
+                        <path d="M32 9 L56 30 V50 H8 V30 Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" mask="url(#rh-header-m)"/>
+                        <circle cx="32" cy="29" r="4"/>
+                        <rect x="8" y="53" width="48" height="3.5" rx="1.75"/>
                     </g>
                 </svg>
-                <span>Media Manager</span>
+                <span>Reelhouse</span>
             </a>
             <form class="shelf-search" id="top-search">
                 <input id="top-search-input" class="search-input" type="search" placeholder="Find a title" aria-label="Find a title">
@@ -34,8 +40,10 @@
                 <a href="#arr-search" class="nav-item" id="nav-find">Find</a>
                 <a href="#my-requests" class="nav-item" id="nav-my-requests">Requests</a>
                 <a href="#calendar" class="nav-item" id="nav-calendar">Calendar</a>
+                <a href="#requests-admin" class="nav-item" id="nav-requests-admin" data-perm="4" style="display: none;">Approvals <span class="nav-badge" id="requests-admin-badge" hidden>0</span></a>
                 <a href="#help" class="nav-item" id="nav-help">Help</a>
                 <a href="#admin" class="nav-item admin-only" id="nav-admin">Admin</a>
+                <a href="#more" class="nav-item mobile-only" id="nav-more">More</a>
             </nav>
             <div class="shelf-tools">
                 <div class="theme-switcher">
@@ -59,11 +67,11 @@
             <a href="#admin" class="nav-item admin-only" id="nav-admin-setup">Setup</a>
             <a href="#paths" class="nav-item admin-only" id="nav-paths">Paths</a>
             <a href="#users" class="nav-item admin-only" id="nav-users">Users</a>
-            <a href="#playback" class="nav-item admin-only" id="nav-playback">Playback</a>
-            <a href="#downloads" class="nav-item admin-only" id="nav-downloads">Downloads</a>
-            <a href="#duplicates" class="nav-item admin-only" id="nav-duplicates">Duplicates</a>
-            <a href="#cleanup" class="nav-item admin-only" id="nav-cleanup">Cleanup</a>
-            <a href="#transcode" class="nav-item admin-only" id="nav-transcode">H.265</a>
+            <a href="#playback" class="nav-item admin-only" id="nav-playback" data-feature="playback">Playback</a>
+            <a href="#downloads" class="nav-item admin-only" id="nav-downloads" data-feature="downloads">Downloads</a>
+            <a href="#duplicates" class="nav-item admin-only" id="nav-duplicates" data-feature="cleanup">Duplicates</a>
+            <a href="#cleanup" class="nav-item admin-only" id="nav-cleanup" data-feature="cleanup">Cleanup</a>
+            <a href="#transcode" class="nav-item admin-only" id="nav-transcode" data-feature="transcode">H.265</a>
             <a href="#logs" class="nav-item admin-only" id="nav-logs">Logs</a>
         </nav>
 
@@ -71,7 +79,7 @@
             <header class="top-header">
                 <div class="header-title" id="page-title">Library</div>
                 <div class="header-actions">
-                    <button id="rescan-btn" class="btn btn-secondary">Rescan Library</button>
+                    <button id="rescan-btn" class="btn btn-secondary touch-44">Rescan Library</button>
                 </div>
             </header>
 
@@ -80,6 +88,34 @@
                 <div class="type-tabs-container">
                     <button class="type-tab-btn active" data-type="movie" id="tab-movie">Movies <span class="badge" id="count-movie"></span></button>
                     <button class="type-tab-btn" data-type="tv" id="tab-tv">TV <span class="badge" id="count-tv"></span></button>
+                    <button type="button" id="inv-filter-chip" class="filter-chip mobile-only" aria-haspopup="dialog" aria-controls="inv-filter-sheet">Filter</button>
+                </div>
+
+                <div id="inv-filter-sheet" class="inv-filter-sheet" role="dialog" aria-modal="true" aria-label="Filter library" hidden>
+                    <div class="inv-filter-backdrop" id="inv-filter-backdrop"></div>
+                    <div class="inv-filter-panel">
+                        <div class="inv-filter-grabber" aria-hidden="true"></div>
+                        <div class="inv-filter-head">
+                            <h3>Filter library</h3>
+                            <button type="button" id="inv-filter-close" class="inv-filter-close" aria-label="Close filters">&times;</button>
+                        </div>
+                        <div class="inv-filter-group-label">Resolution</div>
+                        <div class="inv-filter-pills">
+                            <button type="button" class="inv-pill" data-inv-res="">All</button>
+                            <button type="button" class="inv-pill" data-inv-res="4K">4K</button>
+                            <button type="button" class="inv-pill" data-inv-res="1080p">1080p</button>
+                            <button type="button" class="inv-pill" data-inv-res="720p">720p</button>
+                            <button type="button" class="inv-pill" data-inv-res="SD">SD</button>
+                        </div>
+                        <div class="inv-filter-group-label">Sort</div>
+                        <div class="inv-filter-pills">
+                            <button type="button" class="inv-pill" data-inv-sort="title">Title A&ndash;Z</button>
+                            <button type="button" class="inv-pill" data-inv-sort="added">Recently added</button>
+                            <button type="button" class="inv-pill" data-inv-sort="size">Largest</button>
+                            <button type="button" class="inv-pill" data-inv-sort="quality">Best quality</button>
+                        </div>
+                        <button type="button" id="inv-sheet-guide" class="inv-sheet-guide">Quality Scoring Guide &rsaquo;</button>
+                    </div>
                 </div>
 
                 <div class="filter-bar">
@@ -171,6 +207,45 @@
                 <div class="pagination-bar" id="pagination-container"></div>
             </section>
 
+            <section id="view-more" class="view-section">
+                <div class="more-group">
+                    <h3 class="more-group-title">Account</h3>
+                    <div class="more-list">
+                        <div class="more-row">
+                            <span>Theme</span>
+                            <div class="more-theme-pills">
+                                <button type="button" class="theme-btn-pill" data-theme-mode="light">Light</button>
+                                <button type="button" class="theme-btn-pill" data-theme-mode="dark">Dark</button>
+                                <button type="button" class="theme-btn-pill active" data-theme-mode="system">System</button>
+                            </div>
+                        </div>
+                        <button type="button" class="more-row more-chevron" id="more-change-password" onclick="window.openChangePasswordModal()">Change password</button>
+                        <a href="#requests-admin" class="more-row" data-perm="4" style="display: none;">Approvals <span class="nav-badge" id="requests-admin-badge-more" hidden>0</span></a>
+                        <a href="#help" class="more-row">Help</a>
+                    </div>
+                </div>
+                <div class="more-group admin-only">
+                    <h3 class="more-group-title">Admin</h3>
+                    <div class="more-list">
+                        <a href="#admin" class="more-row admin-only">Setup</a>
+                        <a href="#paths" class="more-row admin-only">Paths</a>
+                        <a href="#users" class="more-row admin-only">Users</a>
+                        <a href="#playback" class="more-row admin-only" data-feature="playback">Playback</a>
+                        <a href="#downloads" class="more-row admin-only" data-feature="downloads">Downloads</a>
+                        <a href="#duplicates" class="more-row admin-only" data-feature="cleanup">Duplicates</a>
+                        <a href="#cleanup" class="more-row admin-only" data-feature="cleanup">Cleanup</a>
+                        <a href="#transcode" class="more-row admin-only" data-feature="transcode">H.265</a>
+                        <a href="#logs" class="more-row admin-only">Logs</a>
+                    </div>
+                </div>
+                <div class="more-group">
+                    <div class="more-list">
+                        <button type="button" class="more-row" id="more-signout">Sign out</button>
+                    </div>
+                    <div class="more-version" id="more-version"></div>
+                </div>
+            </section>
+
             <section id="view-duplicates" class="view-section">
                 <div class="scoring-guide-card collapsed" id="scoring-guide-dup"></div>
 
@@ -204,11 +279,11 @@
                     <p class="search-hero-subtitle">Smart local-first search. Instantly queries your library, Radarr (Movies), or Sonarr (TV Shows).</p>
                     
                     <div class="search-tabs-pills">
-                        <button class="search-pill-btn search-type-tab-btn active" data-search-type="movie" id="search-tab-movie">
-                            <span>🎬</span> Movie (Radarr)
+                        <button class="search-pill-btn search-type-tab-btn active" data-search-type="movie" id="search-tab-movie" aria-label="Movie (Radarr)">
+                            <span>🎬</span> <span class="search-pill-label">Movie (Radarr)</span>
                         </button>
-                        <button class="search-pill-btn search-type-tab-btn" data-search-type="tv" id="search-tab-tv">
-                            <span>📺</span> TV Show (Sonarr)
+                        <button class="search-pill-btn search-type-tab-btn" data-search-type="tv" id="search-tab-tv" aria-label="TV Show (Sonarr)">
+                            <span>📺</span> <span class="search-pill-label">TV Show (Sonarr)</span>
                         </button>
                     </div>
 
@@ -217,8 +292,8 @@
                             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
                         </div>
                         <input type="text" id="arr-search-input" class="modern-search-field" placeholder="Enter title (e.g., Inception, Breaking Bad)..." autocomplete="off">
-                        <button id="arr-search-btn" class="search-submit-btn">
-                            <span>Search</span>
+                        <button id="arr-search-btn" class="search-submit-btn" aria-label="Search">
+                            <span class="search-submit-label">Search</span>
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
                         </button>
                     </div>
@@ -313,6 +388,23 @@
                     <p id="my-requests-notify-hint" class="muted" style="display: none; margin-top: 4px;">No email address on your account, so nothing can be sent. Ask an administrator to add one.</p>
                 </div>
                 <div id="my-requests-container" class="mt-4"></div>
+            </section>
+
+            <section id="view-requests-admin" class="view-section">
+                <div class="section-card mb-3">
+                    <div class="requests-admin-head">
+                        <h3>Requests</h3>
+                        <label class="requests-admin-filter">Status
+                            <select id="requests-admin-status" class="form-control">
+                                <option value="pending">Pending</option>
+                                <option value="approved">Approved</option>
+                                <option value="declined">Declined</option>
+                                <option value="">All</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div id="requests-admin-list"></div>
+                </div>
             </section>
 
             <section id="view-help" class="view-section">
@@ -440,6 +532,11 @@
                     <div id="admin-integrations-list"></div>
                 </div>
                 <div class="section-card mb-3">
+                    <h3>Optional modules</h3>
+                    <p class="muted mb-3" style="font-size: 0.9rem;">Turn off what this install does not use. Library, search, requests and users are always on. Changes apply at once; no restart needed.</p>
+                    <div id="admin-features-list"></div>
+                </div>
+                <div class="section-card mb-3" data-feature="playback">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
                         <h3 style="margin: 0;">Media servers</h3>
                         <button class="btn btn-secondary" onclick="triggerPlaybackSync()" style="padding: 4px 10px; font-size: 0.75rem;">Sync now</button>
@@ -453,7 +550,7 @@
                 <div class="section-card mb-3">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
                         <h3 style="margin: 0;">Monitored directories</h3>
-                        <button class="btn btn-secondary" onclick="loadAdminDirectories()" style="padding: 4px 10px; font-size: 0.75rem;">Refresh</button>
+                        <button class="btn btn-secondary touch-44" onclick="loadAdminDirectories()" style="padding: 4px 10px; font-size: 0.75rem;">Refresh</button>
                     </div>
                     <p class="muted mb-3" style="font-size: 0.9rem;">Paths scanned on this server. They must already exist.</p>
                     <div id="admin-directories-list" style="margin-bottom: 1.5rem;"></div>
@@ -470,13 +567,17 @@
                     <div id="admin-users-list"></div>
                     <button id="create-user-modal-btn" class="btn btn-secondary mt-3">Add user</button>
                 </div>
+                <div class="section-card mb-3" id="request-policy-card">
+                    <h3>New-user defaults and quotas</h3>
+                    <div id="request-policy-panel"></div>
+                </div>
             </section>
 
             <section id="view-playback" class="view-section">
                 <div class="section-card">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; flex-wrap: wrap;">
                         <h3 style="margin: 0;">Playback</h3>
-                        <button class="btn btn-secondary" onclick="loadAdminPlayback()" style="padding: 4px 10px; font-size: 0.75rem;">Refresh</button>
+                        <button class="btn btn-secondary touch-44" onclick="loadAdminPlayback()" style="padding: 4px 10px; font-size: 0.75rem;">Refresh</button>
                     </div>
                     <p class="muted mb-3" style="font-size: 0.9rem;">Play count and last play for movies and series. Filter by name. Sort by a column header.</p>
                     <input type="search" id="admin-playback-filter" class="search-input mb-2" placeholder="Filter by name" oninput="window.filterAdminPlayback(this.value)" style="max-width: 24rem;">
@@ -515,37 +616,55 @@
         </div>
     </div>
 
-    <script src="/static/js/utils.js?v=shelf2"></script>
-    <script src="/static/js/theme.js?v=10.3"></script>
-    <script src="/static/js/auth.js?v=shelf1"></script>
-    <script src="/static/js/inventory.js?v=shelf2"></script>
-    <script src="/static/js/duplicates.js?v=10.2"></script>
+    <script src="/static/js/utils.js?v=shelf3"></script>
+    <script src="/static/js/theme.js?v=10.4"></script>
+    <script src="/static/js/auth.js?v=shelf2"></script>
+    <script src="/static/js/more.js?v=1.1"></script>
+    <script src="/static/js/inventory.js?v=shelf3"></script>
+    <script src="/static/js/duplicates.js?v=10.3"></script>
     <script src="/static/js/cleanup_wizard.js?v=1.0"></script>
     <script src="/static/js/empty_files.js?v=1.1"></script>
-    <script src="/static/js/transcode.js?v=1.1"></script>
-    <script src="/static/js/media_search.js?v=shelf2"></script>
-    <script src="/static/js/media_detail.js?v=shelf2"></script>
-    <script src="/static/js/downloads.js?v=10.5"></script>
+    <script src="/static/js/transcode.js?v=1.2"></script>
+    <script src="/static/js/media_search.js?v=shelf3"></script>
+    <script src="/static/js/media_detail.js?v=shelf3"></script>
+    <script src="/static/js/downloads.js?v=10.6"></script>
     <script src="/static/js/calendar.js?v=11.2"></script>
     <script src="/static/js/media_calendar_grid.js?v=1.3"></script>
     <script src="/static/js/upcoming_movies.js?v=10.6"></script>
     <script src="/static/js/upcoming_tv.js?v=1.3"></script>
-    <script src="/static/js/my_requests.js?v=1.4"></script>
-    <script src="/static/js/trending.js?v=1.3"></script>
+    <script src="/static/js/my_requests.js?v=1.5"></script>
+    <script src="/static/js/requests-admin.js?v=1.0"></script>
+    <script src="/static/js/trending.js?v=1.4"></script>
     <script src="/static/js/help.js?v=1.0"></script>
     <script src="/static/js/logs.js?v=10.2"></script>
-    <script src="/static/js/admin_users.js?v=1.2.3"></script>
-    <script src="/static/js/admin_integrations.js?v=10.5"></script>
-    <script src="/static/js/admin_playback.js?v=1.0"></script>
+    <script src="/static/js/admin_users.js?v=1.3"></script>
+    <script src="/static/js/admin_integrations.js?v=10.6"></script>
+    <script src="/static/js/admin_playback.js?v=1.1"></script>
+    <script src="/static/js/admin_features.js?v=1.0"></script>
     <script>
         window.loadAdminView = function() {
             if (window.loadAdminIntegrations) window.loadAdminIntegrations();
+            if (window.loadAdminFeatures) window.loadAdminFeatures();
         };
 
         // SPA View Router
         function navigateTo(viewId, topic) {
+            if (window.closeMediaDetail) window.closeMediaDetail();
+            if (window.closeInvFilterSheet) window.closeInvFilterSheet(true);
+            const viewFeature = (window.FEATURE_VIEWS || {})[viewId];
+            if (viewFeature && window.featureEnabled && !window.featureEnabled(viewFeature)) {
+                // Module switched off: never open its view (its API answers 404 too).
+                if (viewId !== 'inventory') location.hash = '#inventory';
+                return;
+            }
             if ((window.ADMIN_ONLY_VIEWS || []).includes(viewId) && !(window.isAdminUser && window.isAdminUser())) {
                 // Non-admins never see these; before login resolves, wait for updateUserUI to re-navigate.
+                if (window.currentUser) location.hash = '#inventory';
+                return;
+            }
+            const permBit = (window.PERMISSION_VIEWS || {})[viewId];
+            if (permBit && !(window.hasPermission && window.hasPermission(permBit))) {
+                // Before login resolves, wait for updateUserUI to re-navigate.
                 if (window.currentUser) location.hash = '#inventory';
                 return;
             }
@@ -561,10 +680,12 @@
                 trending: 'Trending',
                 'my-requests': 'My Requests',
                 help: 'Help',
+                more: 'More',
                 logs: 'Logs',
                 admin: 'Setup',
                 paths: 'Paths',
                 users: 'Users',
+                'requests-admin': 'Approvals',
                 playback: 'Playback',
             };
             const targetView = document.getElementById('view-' + viewId);
@@ -589,6 +710,11 @@
                 const admin = document.getElementById('nav-admin');
                 if (admin) admin.classList.add('active');
             }
+            // On phones the Help and Admin tabs are folded into More, so keep it lit.
+            if (adminViews.indexOf(viewId) !== -1 || viewId === 'help') {
+                const more = document.getElementById('nav-more');
+                if (more) more.classList.add('active');
+            }
             if (viewId === 'admin') {
                 const setup = document.getElementById('nav-admin-setup');
                 if (setup) setup.classList.add('active');
@@ -598,10 +724,10 @@
             if (findNav) findNav.hidden = findViews.indexOf(viewId) === -1;
             if (adminNav) adminNav.hidden = adminViews.indexOf(viewId) === -1;
 
-            const label = titles[viewId] || 'Media Manager';
+            const label = titles[viewId] || 'Reelhouse';
             const pageTitle = document.getElementById('page-title');
             if (pageTitle) pageTitle.textContent = label;
-            document.title = label + ' · Media Manager';
+            document.title = label + ' · Reelhouse';
 
             const rescanBtn = document.getElementById('rescan-btn');
             const isAdminUser = !!(window.currentUser && window.currentUser.role === 'admin');
@@ -625,6 +751,7 @@
             if (viewId === 'admin') window.loadAdminView();
             if (viewId === 'paths' && window.loadAdminDirectories) window.loadAdminDirectories();
             if (viewId === 'users' && window.loadAdminUsers) window.loadAdminUsers();
+            if (viewId === 'requests-admin' && window.loadRequestsAdmin) window.loadRequestsAdmin();
             if (viewId === 'playback' && window.loadAdminPlayback) window.loadAdminPlayback();
 
             if (viewId === 'help' && topic && window.scrollHelpTopic) {

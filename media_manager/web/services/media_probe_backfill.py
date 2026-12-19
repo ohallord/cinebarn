@@ -20,8 +20,9 @@ from sqlalchemy import func, or_, select
 from media_manager.database import AsyncSessionLocal
 from media_manager.metadata import PROBE_VERSION
 from media_manager.models import MediaItem
-from media_manager.quality import calculate_quality_score, volume_is_healthy
+from media_manager.quality import calculate_quality_score, resolve_volume, volume_is_healthy
 from media_manager.scanner import process_file
+from media_manager.web.services.leader import leadership
 
 logger = logging.getLogger(__name__)
 
@@ -78,9 +79,9 @@ async def get_coverage() -> Dict[str, int]:
 async def _select_targets() -> List[Tuple[str, str]]:
     async with AsyncSessionLocal() as db:
         res = await db.execute(
-            select(MediaItem.path, MediaItem.storage_volume).where(_needs_probe_clause())
+            select(MediaItem.path).where(_needs_probe_clause())
         )
-        return [(row[0], row[1]) for row in res.all()]
+        return [(row[0], resolve_volume(row[0])) for row in res.all()]
 
 
 RESCORE_BATCH_SIZE = 500
@@ -192,5 +193,17 @@ def start_probe_backfill() -> bool:
     global _task
     if is_running():
         return False
-    _task = asyncio.create_task(run_probe_backfill())
+    _task = asyncio.create_task(_run_exclusive())
     return True
+
+
+async def _run_exclusive() -> Dict:
+    """Run the backfill unless another replica already is: the lock is cluster-wide,
+    while `_status` / `_task` only describe this pod."""
+    async with leadership("probe_backfill", hold=False) as is_leader:
+        if not is_leader:
+            _reset_status()
+            _status.update(state="skipped", error="A probe backfill is already running on another replica")
+            logger.info("[PROBE_BACKFILL] Not started: another replica holds the backfill lock")
+            return get_status()
+        return await run_probe_backfill()

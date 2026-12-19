@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from media_manager.transcode import fsops, gpu, recovery, runner
+from media_manager.transcode import encoders, fsops, gpu, recovery, runner
 from media_manager.transcode.client import ApiError, WorkerClient
 from media_manager.transcode.ffmpeg_args import build_encode_args, build_verify_decode_args, progress_fraction, stream_plan
 from media_manager.transcode.verify import compare
@@ -118,7 +118,10 @@ class WorkerConfig:
     gpu_index: int = 0
     # Installed by scripts/install_gpu_reboot_timer.sh; reported so alerts can say whether the host self-heals.
     gpu_reboot_timer: str = "/etc/systemd/system/media-manager-gpu-reboot.timer"
-    encoder: str = "hevc_nvenc"
+    # auto | nvenc | qsv | vaapi | software (legacy hevc_nvenc / libx265 still accepted); see transcode/encoders.py
+    encoder: str = "auto"
+    vaapi_device: str = encoders.DEFAULT_VAAPI_DEVICE
+    software_threads: int = 0  # x265 thread cap when software is explicitly selected; 0 = half the cores
     tls_verify: bool = True
     media_dirs: List[str] = field(default_factory=list)
     source_dirs: List[str] = field(default_factory=list)
@@ -148,7 +151,9 @@ class WorkerConfig:
             version=app_config.VERSION,
             ffmpeg=env.get("FFMPEG_BIN", "ffmpeg"), ffprobe=env.get("FFPROBE_BIN", "ffprobe"),
             gpu_index=int(env.get("TRANSCODE_GPU_INDEX", "0")),
-            encoder=env.get("TRANSCODE_ENCODER", "hevc_nvenc"),
+            encoder=(env.get("TRANSCODE_ENCODER") or "auto").strip().lower(),
+            vaapi_device=env.get("TRANSCODE_VAAPI_DEVICE") or encoders.DEFAULT_VAAPI_DEVICE,
+            software_threads=int(env.get("TRANSCODE_SOFTWARE_THREADS") or 0),
             tls_verify=env.get("TRANSCODE_TLS_VERIFY", "1") not in ("0", "false", "no"),
             media_dirs=list(app_config.MEDIA_DIRECTORIES),
             source_dirs=[d["from_dir"] for d in app_config.SOURCE_DIRECTORIES if d.get("from_dir")],
@@ -162,6 +167,7 @@ class Worker:
                  sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
                  gpu_query: Optional[Callable[[], Optional[Dict[str, int]]]] = None,
                  gpu_health: Optional[Callable[[], Optional[str]]] = None,
+                 encoder_probe: Optional[Callable[[str], "encoders.Selection"]] = None,
                  network_check: Callable[[str], bool] = fsops.is_network_path):
         self.cfg = cfg
         self.client = client
@@ -171,6 +177,14 @@ class Worker:
         self.clock = clock
         self.gpu_query = gpu_query or (lambda: gpu.query(cfg.nvidia_smi, cfg.gpu_index, run=run))
         self.gpu_health = gpu_health or (lambda: gpu.unavailable(cfg.nvidia_smi, cfg.gpu_index, run=run))
+        self.encoder_probe = encoder_probe or encoders.EncoderDetector(
+            ffmpeg=cfg.ffmpeg, vaapi_device=cfg.vaapi_device, run=run, nvidia_smi=cfg.nvidia_smi).select
+        # Until the first probe, the configured encoder ('auto' assumes NVENC, the long-standing default).
+        self.profile: encoders.EncoderProfile = encoders.profile_for(cfg.encoder)
+        self._encoder_error: Optional[str] = None
+        self._encoder_ready = True
+        self._server_paused = False
+        self._probed = False
         self.is_network = network_check
         self.stop_requested = False
         self.settings_by_type: Dict[str, Dict[str, Any]] = {}
@@ -192,13 +206,37 @@ class Worker:
         if fsops.is_inside(self.cfg.scratch_dir, self.cfg.media_dirs + self.cfg.source_dirs):
             raise SystemExit(f"Scratch dir {self.cfg.scratch_dir} must not be inside a media or source directory")
 
+    def _select_encoder(self, check_gpu: bool = True) -> None:
+        """Probes (cached) which encoder works; sets self.profile / the reason nothing does / the NVIDIA error."""
+        sel = self.encoder_probe(self.cfg.encoder)
+        self._probed = True
+        self._encoder_ready = sel.profile is not None
+        self._encoder_error = sel.reason or None
+        if sel.profile is not None:
+            self.profile = sel.profile
+        # nvidia-smi only matters when NVENC is (or would have been) the encoder: it explains a driver mismatch.
+        nvidia_in_play = encoders.resolve_name(self.cfg.encoder) in ("auto", "nvenc") and (
+            not self._encoder_ready or self.profile.name == "nvenc")
+        self._gpu_error = self.gpu_health() if (check_gpu and nvidia_in_play) else None
+
+    def _threads(self) -> Optional[int]:
+        """x265 thread cap: only when software was explicitly selected (auto never picks it)."""
+        if self.profile.name != "software" or encoders.resolve_name(self.cfg.encoder) != "software":
+            return None
+        return self.cfg.software_threads or max(1, (os.cpu_count() or 2) // 2)
+
     def run_forever(self, once: bool = False) -> str:
         self.check_environment()
+        self._encoder_ready, self._probed = False, False  # not probed yet: the first beat just announces the worker (before any slow probe)
         self._heartbeat()
         self.recover_inflight()
         while not self.stop_requested:
-            self._gpu_error = self.gpu_health() if self.cfg.encoder == "hevc_nvenc" else None
+            if not self._server_paused:  # no probing (test encodes touch the GPU) while the admin has paused
+                self._select_encoder()
             hb = self._heartbeat()
+            if not self._probed and not hb.get("pause"):  # the queue was paused until just now: probe at last
+                self._select_encoder()
+                hb = self._heartbeat()
             if self._should_drain():
                 logger.info(f"[TRANSCODE_WORKER] Server is v{self.client.server_version}, worker is "
                             f"v{self.cfg.version}: exiting so systemd restarts on the new code.")
@@ -221,6 +259,17 @@ class Worker:
                     return "gpu_unavailable"
                 self.sleep(self.cfg.paused_sleep)
                 continue
+            if not self._encoder_ready:
+                reason = f"No usable encoder: {self._encoder_error}"
+                if reason != self._last_pause_reason:
+                    busy = any(m in (self._encoder_error or "") for m in GPU_BUSY_MARKERS)
+                    logger.warning(f"[TRANSCODE_WORKER] Waiting: {reason}"
+                                   + (" (GPU busy - another process holds the encoder; will retry)" if busy else ""))
+                    self._last_pause_reason = reason
+                if once:
+                    return "no_encoder"
+                self.sleep(self.cfg.paused_sleep)
+                continue
             if self._last_pause_reason is not None:
                 logger.info("[TRANSCODE_WORKER] Resuming: queue released")
                 self._last_pause_reason = None
@@ -237,9 +286,14 @@ class Worker:
         return "stopped"
 
     def _heartbeat(self) -> Dict[str, Any]:
-        hb = self.client.heartbeat({"pid": os.getpid(), "encoder": self.cfg.encoder, "gpu_error": self._gpu_error,
+        # "encoder" stays the ffmpeg codec name (hevc_nvenc on NVIDIA, as before); the rest are optional extras.
+        hb = self.client.heartbeat({"pid": os.getpid(),
+                                    "encoder": self.profile.codec if self._encoder_ready else None,
+                                    "encoder_profile": self.profile.name if self._encoder_ready else None,
+                                    "encoder_error": self._encoder_error, "gpu_error": self._gpu_error,
                                     "auto_reboot": os.path.exists(self.cfg.gpu_reboot_timer)})
         self.settings_by_type.update(hb.get("settings") or {})
+        self._server_paused = bool(hb.get("pause"))
         return hb
 
     def _should_drain(self) -> bool:
@@ -456,14 +510,15 @@ class Worker:
         try:
             self._run_encode(job, src_probe, plan, src, dst, force_sw=False)
         except JobFailed as e:
-            if e.code != "encoder_crash" or plan.get("decode") != "cuda" or self.cfg.encoder != "hevc_nvenc":
+            if e.code != "encoder_crash" or plan.get("decode") != "cuda" or not self.profile.hw_decode:
                 raise
             logger.info(f"[TRANSCODE_WORKER] GPU decode failed for {job.get('title')}; retrying with software decode")
             self._run_encode(job, src_probe, plan, src, dst, force_sw=True)
 
     def _run_encode(self, job: Dict[str, Any], src_probe: Dict, plan: Dict, src: str, dst: str, force_sw: bool) -> None:
-        args = build_encode_args(src_probe, plan, src, dst, encoder=self.cfg.encoder, ffmpeg=self.cfg.ffmpeg,
-                                 force_sw_decode=force_sw)
+        args = build_encode_args(src_probe, plan, src, dst, encoder=self.profile.codec, ffmpeg=self.cfg.ffmpeg,
+                                 force_sw_decode=force_sw, vaapi_device=self.cfg.vaapi_device,
+                                 threads=self._threads())
         duration = float((src_probe.get("format") or {}).get("duration") or 0)
         progress: Dict[str, str] = {}
         proc = runner.FfmpegProcess(args, on_progress=progress.update, popen=self.popen).start()
@@ -482,7 +537,7 @@ class Worker:
                     if resp.get("cancel"):
                         raise JobFailed("worker_shutdown", "cancelled by admin")
                     server_pause = bool(resp.get("pause"))
-                if self.cfg.encoder == "hevc_nvenc" and now - last_gpu >= self.cfg.gpu_check_interval:
+                if self.profile.name == "nvenc" and now - last_gpu >= self.cfg.gpu_check_interval:
                     last_gpu = now
                     # A SIGSTOPped ffmpeg still holds its NVENC session, so it's always ours to subtract.
                     gpu_reason = gpu.contention(self.gpu_query(), own_sessions=1)
@@ -542,8 +597,9 @@ class Worker:
         for i, pos in enumerate(SAMPLE_POSITIONS):
             out = os.path.join(self.cfg.scratch_dir, f"{job['id']}.sample{i}.mkv")
             scratch.append(out)
-            args = build_encode_args(src_probe, plan, src, out, encoder=self.cfg.encoder, ffmpeg=self.cfg.ffmpeg,
-                                     start=duration * pos, duration=SAMPLE_SECONDS)
+            args = build_encode_args(src_probe, plan, src, out, encoder=self.profile.codec, ffmpeg=self.cfg.ffmpeg,
+                                     start=duration * pos, duration=SAMPLE_SECONDS,
+                                     vaapi_device=self.cfg.vaapi_device, threads=self._threads())
             rc, _, err = runner.run_capture(args, timeout=600, run=self.run)
             if rc != 0:
                 if any(marker in err for marker in GPU_BUSY_MARKERS):

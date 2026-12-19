@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/ohallord/media-manager/security/advisories/new
+    url: https://github.com/ohallord/reelhouse/security/advisories/new
     about: Report vulnerabilities privately. Do not open a public issue.
   - name: Ask a question or share an idea
-    url: https://github.com/ohallord/media-manager/discussions
+    url: https://github.com/ohallord/reelhouse/discussions
     about: Use Discussions for questions, setup help, and early ideas.

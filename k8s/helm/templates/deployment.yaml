@@ -1,3 +1,17 @@
+{{- /* More than one portal replica is only safe on Postgres: SQLite is a single-writer file.
+       Same truthy strings as the app (media_manager/database.py: true, 1, yes). `kubectl scale`
+       bypasses this check; the chart cannot stop it. */ -}}
+{{- if gt (int .Values.replicaCount) 1 }}
+{{- if not (has (lower (toString .Values.env.USE_POSTGRES)) (list "true" "1" "yes")) }}
+{{- fail "replicaCount > 1 requires env.USE_POSTGRES=\"true\" (and secrets.POSTGRES_URI); SQLite supports one portal replica" }}
+{{- end }}
+{{- if not .Values.secrets.JWT_SECRET }}
+{{- fail "replicaCount > 1 requires secrets.JWT_SECRET: every replica must share it (sessions and stored 2FA codes)" }}
+{{- end }}
+{{- if not .Values.secrets.POSTGRES_URI }}
+{{- fail "replicaCount > 1 requires secrets.POSTGRES_URI" }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

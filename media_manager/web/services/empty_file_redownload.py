@@ -26,7 +26,7 @@ from media_manager.integrations.radarr import RadarrClient
 from media_manager.scanner import guess_text
 from media_manager.integrations.sonarr import SonarrClient
 from media_manager.models import IntegrationConfig, MediaItem, PlaybackStat
-from media_manager.quality import volume_is_healthy
+from media_manager.quality import item_volume_is_healthy
 
 logger = logging.getLogger(__name__)
 
@@ -149,7 +149,7 @@ def _disk_state(path: str) -> str:
 
 async def _remove_placeholder(db: AsyncSession, item: MediaItem) -> bool:
     """Deletes the 0-byte file (if still 0 bytes) and the row. False if unsafe."""
-    if not volume_is_healthy(item.storage_volume):
+    if not item_volume_is_healthy(item):
         return False
     state = _disk_state(item.path)
     if state == "has_data":

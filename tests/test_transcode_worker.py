@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
-from media_manager.transcode import fsops, worker as worker_mod
+from media_manager.transcode import encoders, fsops, worker as worker_mod
 from media_manager.transcode.client import ApiError
 from media_manager.transcode.worker import JobFailed, Worker, WorkerConfig
 
@@ -63,6 +63,13 @@ class FakeClient:
         return [c[2] for c in self.calls if c[0] == "complete"]
 
 
+def fake_selection(requested, reason=""):
+    """Stands in for EncoderDetector.select: the named profile works ('auto' means nvenc)."""
+    name = encoders.resolve_name(requested)
+    name = "nvenc" if name == "auto" else name
+    return encoders.Selection(encoders.PROFILES.get(name), reason, {})
+
+
 class WorkerTestBase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="mm_worker_")
@@ -83,7 +90,9 @@ class WorkerTestBase(unittest.TestCase):
         return WorkerConfig(**base)
 
     def make_worker(self, client, **kw):
-        w = Worker(self.cfg(**kw.pop("cfg", {})), client, sleep=lambda s: None,
+        cfg = self.cfg(**kw.pop("cfg", {}))
+        kw.setdefault("encoder_probe", lambda requested: fake_selection(requested))
+        w = Worker(cfg, client, sleep=lambda s: None,
                    network_check=kw.pop("network_check", lambda p: False), **kw)
         os.makedirs(self.scratch, exist_ok=True)
         return w
@@ -685,6 +694,65 @@ class TestRunLoopAndRecovery(WorkerTestBase):
         self.assertEqual(details[1]["gpu_error"], "Driver/library version mismatch")  # first loop beat
         self.assertTrue(details[1]["auto_reboot"])
         self.assertIsNone(details[-1]["gpu_error"])  # cleared as soon as the GPU is back
+
+    def test_no_working_encoder_does_not_claim_and_heartbeat_says_why(self):
+        client = FakeClient(claims=[{"job": {"id": "j"}, "settings": {}}])
+        details = []
+        client.heartbeat = lambda detail=None: details.append(detail) or {"pause": False}
+        w = self.make_worker(client, cfg={"encoder": "auto"},
+                             encoder_probe=lambda requested: fake_selection("none", "no usable encoder: qsv not available"))
+        with self.assertLogs("media_manager.transcode.worker", level="WARNING") as logs:
+            self.assertEqual(w.run_forever(once=True), "no_encoder")
+        self.assertNotIn(("claim",), client.calls)
+        self.assertIsNone(details[-1]["encoder"])
+        self.assertIsNone(details[-1]["encoder_profile"])
+        self.assertIn("qsv not available", details[-1]["encoder_error"])
+        self.assertTrue(any("qsv not available" in m for m in logs.output))
+
+    def test_heartbeat_carries_detected_encoder(self):
+        for requested, codec, profile in (("auto", "hevc_nvenc", "nvenc"), ("qsv", "hevc_qsv", "qsv"),
+                                          ("vaapi", "hevc_vaapi", "vaapi"), ("software", "libx265", "software")):
+            with self.subTest(requested):
+                client = FakeClient()
+                details = []
+                client.heartbeat = lambda detail=None: details.append(detail) or {"pause": False}
+                w = self.make_worker(client, cfg={"encoder": requested})
+                w.run_forever(once=True)
+                self.assertEqual(details[-1]["encoder"], codec)
+                self.assertEqual(details[-1]["encoder_profile"], profile)
+                self.assertIsNone(details[-1]["encoder_error"])
+
+    def test_selected_encoder_drives_the_ffmpeg_command(self):
+        w = self.make_worker(FakeClient(), cfg={"encoder": "vaapi", "vaapi_device": "/dev/dri/renderD129"})
+        w.run_forever(once=True)
+        proc = FakeProc(ticks=1)
+        with patch.object(worker_mod.runner, "FfmpegProcess", proc):
+            w._run_encode({"id": "j"}, PROBE, PLAN, "/in", "/out", force_sw=False)
+        self.assertIn("hevc_vaapi", proc.args)
+        self.assertIn("/dev/dri/renderD129", proc.args)
+
+    def test_nvidia_smi_error_with_no_encoder_still_reports_gpu_error(self):
+        client = FakeClient()
+        details = []
+        client.heartbeat = lambda detail=None: details.append(detail) or {"pause": False}
+        w = self.make_worker(client, cfg={"encoder": "auto"}, gpu_health=lambda: "Driver/library version mismatch",
+                             encoder_probe=lambda requested: fake_selection("none", "no usable encoder"))
+        self.assertEqual(w.run_forever(once=True), "gpu_unavailable")
+        self.assertEqual(details[-1]["gpu_error"], "Driver/library version mismatch")
+        self.assertEqual(details[-1]["encoder_error"], "no usable encoder")
+
+    def test_config_reads_encoder_and_vaapi_device(self):
+        env = {"TRANSCODE_API_URL": "http://a", "TRANSCODE_WORKER_TOKEN": "t", "TRANSCODE_SCRATCH_DIR": "/s"}
+        cfg = WorkerConfig.from_env(env)
+        self.assertEqual(cfg.encoder, "auto")
+        self.assertEqual(cfg.vaapi_device, "/dev/dri/renderD128")
+        cfg = WorkerConfig.from_env(dict(env, TRANSCODE_ENCODER="VAAPI", TRANSCODE_VAAPI_DEVICE="/dev/dri/renderD129"))
+        self.assertEqual((cfg.encoder, cfg.vaapi_device), ("vaapi", "/dev/dri/renderD129"))
+
+    def test_default_encoder_probe_uses_a_detector(self):
+        w = Worker(self.cfg(encoder="auto", ffmpeg="/nonexistent/ffmpeg"), FakeClient())
+        sel = w.encoder_probe("auto")
+        self.assertIsNone(sel.profile)
 
     def test_gpu_health_ignored_for_software_encoder(self):
         w = self.make_worker(FakeClient(), gpu_health=lambda: "broken")

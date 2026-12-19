@@ -1,11 +1,24 @@
 # Installation Guide
 
-This covers every way to run Media Manager: a quick local/bare-metal setup,
+This covers every way to run Reelhouse: a quick local/bare-metal setup,
 Docker, and Kubernetes (via the bundled Helm chart), plus how the CLI, config,
 and integrations fit together.
 
+## Portal only (the minimum)
+
+The portal is the only required piece: library inventory, search, requests and approvals, users, calendar and trending. It needs Python (or Docker, or the Helm chart), ffmpeg for `ffprobe`, and a database file. Install it with [Quick install](#quick-install-bare-metal), set `INITIAL_ADMIN_PASSWORD` and `MEDIA_DIRECTORIES`, and sign in.
+
+To run lean, switch off the optional modules you do not need with `MM_DISABLED_FEATURES=transcode,cleanup,playback,downloads` or under Admin, Setup, Optional modules (see [configuration](configuration.md#switchable-modules)). Their routes, pages and background loops stop.
+
+Optional components, each added only if you want it:
+
+- **Watcher, mover and FileBot**: moves finished downloads into the library with a verified copy and renames with FileBot. See [Running as background services](#running-as-background-services-systemd).
+- **H.265 worker** (GPU host: NVIDIA, Intel or AMD): converts H.264 to HEVC. See [H.265 transcode worker](#h265-transcode-worker-host-gpu). The portal's `transcode` module must stay on to use it.
+
+The Helm chart deploys the portal only. The watcher and worker are host services.
+
 ## Contents
-- [Prerequisites](#prerequisites)
+- [Portal only](#portal-only-the-minimum)- [Prerequisites](#prerequisites)
 - [Quick install (bare metal)](#quick-install-bare-metal)
 - [Configuration reference](#configuration-reference)
 - [Running as background services (systemd)](#running-as-background-services-systemd)
@@ -16,7 +29,7 @@ and integrations fit together.
 - [Updating](#updating)
 - [Uninstalling](#uninstalling)
 - [Troubleshooting](#troubleshooting)
-- [H.265 transcode worker](#h265-transcode-worker-host-nvidia-gpu)
+- [H.265 transcode worker](#h265-transcode-worker-host-gpu)
 - [Fixing library ownership](#fixing-library-ownership-root-owned-files)
 
 ## Prerequisites
@@ -50,8 +63,8 @@ sudo apt-get install -y python3 python3-venv ffmpeg git
 ## Quick install (bare metal)
 
 ```bash
-git clone <this-repo-url> media-manager
-cd media-manager
+git clone <this-repo-url> reelhouse
+cd reelhouse
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -92,8 +105,10 @@ rest runs on defaults: SQLite database, no external integrations configured.
 | `COOKIE_SECURE` | `auto` | `auto` marks the session cookie `Secure` when the request came over HTTPS (or `X-Forwarded-Proto: https` from the ingress); `true` / `false` force it |
 | `WATCHER_HEARTBEAT_TOKEN` | none | Shared secret for the host watcher's HTTP heartbeat. Set the same value on the web app and the watcher; unset, the web app rejects heartbeats (503) and the watcher skips them |
 | `JWT_EXPIRATION_HOURS` | `720` | Session token lifetime |
+| `LOG_RETENTION_DAYS` | `90` | Daily sweep deletes `app_log_events` older than this (`0` = off). `[MEDIA_REQUEST]` rows are never deleted |
+| `LOG_RETENTION_DRY_RUN` | `true` | While `true` the sweep only logs how many rows it would delete. Set `false` to delete |
 | `RP_ID` | `localhost` | WebAuthn/passkey relying party ID - set to your actual domain if using passkeys |
-| `RP_NAME` | `Media Manager Portal` | WebAuthn/passkey display name |
+| `RP_NAME` | `Reelhouse Portal` | WebAuthn/passkey display name |
 | `INITIAL_ADMIN_USER` | `admin` | Bootstrap admin username (created on first login attempt if no users exist) |
 | `INITIAL_ADMIN_PASSWORD` | none (required) | One-time bootstrap admin password; unset means no admin is created. Changed on first login |
 | `MEDIA_DIRECTORIES` | example paths in `config.py` | Comma-separated list of directories to scan/search (e.g. `/media/Movies,/media/TvShows`) |
@@ -144,11 +159,18 @@ web app the same value (Helm: `secrets.WATCHER_HEARTBEAT_TOKEN`). Manage it with
 usual `sudo systemctl {start,stop,status} media-manager-watcher` /
 `sudo journalctl -u media-manager-watcher -f`. Remove it with `./uninstall.sh`.
 
+By default the watcher uses the checkout's `media_manager/media.db`. If the web app
+runs elsewhere (container, cluster) and should share the watcher's data, run
+`MM_DB_PATH=/absolute/path/to/media.db ./install.sh` with the same file the web app
+uses (its `DB_PATH`); the script writes `Environment=DB_PATH=...` into the unit. The
+file must be on local storage (SQLite WAL does not work over NFS) and writable by the
+service user. Re-running `install.sh` without `MM_DB_PATH` goes back to the default.
+
 There's no bundled systemd unit for the web portal since most people run it
 via Docker/Kubernetes (below) - but the pattern is identical if you want one:
 ```ini
 [Unit]
-Description=Media Manager Web Portal
+Description=Reelhouse Web Portal
 After=network.target
 
 [Service]
@@ -204,6 +226,10 @@ with `--set`):
   tag, or a registry path)
 - `env.USE_POSTGRES` / `secrets.POSTGRES_URI` - only needed if you want
   Postgres instead of the default SQLite-on-a-PVC
+- `replicaCount` - keep `1` (default). More than one is only allowed with
+  `env.USE_POSTGRES: "true"`; the chart fails to render otherwise. Set
+  `secrets.JWT_SECRET` explicitly, and use a `ReadWriteMany` config volume or set
+  `configPersistence.enabled: false` (see docs/configuration.md)
 - `mediaPersistence.mounts` - your actual media library PVCs; disabled by
   default (empty), since these are specific to your storage setup
 - `ingress.enabled` - off by default; turn on and set `ingress.host` (and
@@ -331,7 +357,7 @@ For anything else, check the logs:
 - Web portal: stdout, or wherever your process manager/container captures it
 - The in-app **Logs** view (admin only) streams live structured log events
 
-## H.265 transcode worker (host, NVIDIA GPU)
+## H.265 transcode worker (host GPU)
 
 The H.265 migration encodes on the host's GPU with a small stdlib-only worker,
 `media-manager-transcoder.service`. It never opens a database: it claims jobs
@@ -350,7 +376,8 @@ from, and reports back to, the web app over `/api/v1/transcode/worker/*`.
    FFPROBE_BIN=/usr/bin/ffprobe
    TRANSCODE_GPU_INDEX=0
    TRANSCODE_TLS_VERIFY=1
-   # optional: TRANSCODE_ENCODER=libx265 (CPU), TRANSCODE_SAMPLE_CHECK=0, TRANSCODE_WORKER_ID=<name>
+   # optional: TRANSCODE_ENCODER=auto|nvenc|qsv|vaapi|software (default auto), TRANSCODE_VAAPI_DEVICE=/dev/dri/renderD128, TRANSCODE_SOFTWARE_THREADS=<n>,
+   #           TRANSCODE_SAMPLE_CHECK=0, TRANSCODE_WORKER_ID=<name>
    ```
 3. **Install the unit:** `sudo bash scripts/install_transcoder.sh`. It seeds the
    dedicated worker checkout `~/media-manager-worker` (CI keeps it in sync on
@@ -359,7 +386,30 @@ from, and reports back to, the web app over `/api/v1/transcode/worker/*`.
    heartbeating; the H.265 Migration page shows the worker as online. Nothing
    converts until an admin picks a mode (Pilot / Full) and presses Start.
 
-The host ffmpeg must have `hevc_nvenc` (`ffmpeg -hide_banner -encoders | grep nvenc`).
+**Encoder and hardware.** `TRANSCODE_ENCODER=auto` (the default) means NVENC on any host with an
+NVIDIA GPU (`nvidia-smi` installed or `/dev/nvidia*` present): if NVENC is busy (for example Plex
+holding the consumer session limit) or broken (driver mismatch), the worker waits and reports why. It
+never leaves NVENC on its own. Only a host with no NVIDIA GPU tries QSV, then VAAPI, using the first
+that passes a real 1 second test encode. To use Intel/AMD on an NVIDIA host, opt out explicitly with
+`TRANSCODE_ENCODER=qsv` or `vaapi`. Software x265 is never picked by `auto` (it is very slow); set
+`TRANSCODE_ENCODER=software` to use it (threads capped by `TRANSCODE_SOFTWARE_THREADS`, default half the
+cores). Once chosen, the worker keeps its encoder until 3 probes of it fail in a row, then
+re-evaluates (non-NVIDIA) or waits (NVIDIA); every change is logged at WARNING. The probe does not run
+while the queue is paused. Naming one encoder that does not work makes the worker wait and report why,
+rather than falling back. The Admin H.265
+page shows the encoder in use. Check by hand with `ffmpeg -hide_banner -encoders | grep -E 'nvenc|qsv|vaapi|x265'`.
+
+| Hardware | What the host needs |
+|---|---|
+| NVIDIA | Driver, and an ffmpeg with `hevc_nvenc`. In a container: the NVIDIA container toolkit (`--gpus all`) |
+| Intel (QSV) | An ffmpeg built with QSV (libvpl/oneVPL), the `intel-media-driver` package (or `intel-media-va-driver-non-free` on Debian/Ubuntu), `/dev/dri` passed through, and the service user in the `render` group |
+| Intel/AMD (VAAPI) | An ffmpeg with `hevc_vaapi`, `mesa-va-drivers` (AMD) or `intel-media-driver` (Intel), `/dev/dri` passed through (`--device /dev/dri`), the service user in the `render` group. Set `TRANSCODE_VAAPI_DEVICE` if the card is not `renderD128` |
+
+The quality setting is passed to each encoder's nearest constant-quality control (NVENC `-cq`, QSV
+`-global_quality`, VAAPI `-qp`, x265 `-crf`). That mapping is approximate: the same number gives
+different sizes and quality on different encoders, so re-run the dry run and a pilot after changing
+encoders. QSV and VAAPI support was written against a fake ffmpeg in CI; it has not been validated on
+real Intel or AMD hardware. NVENC behaviour (and its ffmpeg command) is unchanged.
 `python3 main.py transcode-worker --once` runs a single job in the foreground for testing.
 
 5. **Optional - nightly GPU self-heal:** `sudo bash scripts/install_gpu_reboot_timer.sh`

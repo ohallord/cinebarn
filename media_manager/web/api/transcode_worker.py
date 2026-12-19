@@ -9,6 +9,7 @@ import os
 from types import SimpleNamespace
 from typing import Any, Dict, Optional
 
+from media_manager.features import require_feature
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,7 +22,8 @@ from media_manager.web.services import transcode_jobs as jobs
 from media_manager.web.services import transcode_planner as planner
 from media_manager.web.services.transcode_post_swap import notify_media_servers
 
-router = APIRouter(prefix="/api/v1/transcode/worker", tags=["transcode-worker"])
+router = APIRouter(prefix="/api/v1/transcode/worker", tags=["transcode-worker"],
+                   dependencies=[Depends(require_feature("transcode"))])
 
 
 def require_worker(

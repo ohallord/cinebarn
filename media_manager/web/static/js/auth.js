@@ -1,12 +1,43 @@
 // Views (hash routes) only admins may open.
 window.ADMIN_ONLY_VIEWS = ['admin', 'paths', 'users', 'playback', 'cleanup', 'transcode', 'downloads', 'duplicates', 'logs'];
 
+// Views belonging to a switchable module (keys mirror media_manager/features.py).
+window.FEATURE_VIEWS = { transcode: 'transcode', cleanup: 'cleanup', duplicates: 'cleanup', playback: 'playback', downloads: 'downloads' };
+
+// Effective feature map from GET /api/v1/features; null until loaded (everything counts as on).
+window.features = null;
+window.featureEnabled = function(key) {
+    return !window.features || window.features[key] !== false;
+};
+window.loadFeatures = async function() {
+    try {
+        const res = await fetch('/api/v1/features');
+        if (!res.ok) throw new Error('features unavailable');
+        const data = await parseApiJson(res);
+        window.features = data.features || null;
+        window.featureInfo = data;
+    } catch (err) {
+        window.features = null;  // fail open: the API still enforces every flag
+    }
+};
+
+// Views gated on a permission bit instead of the admin role (bits mirror media_manager/permissions.py).
+window.PERMISSION_VIEWS = { 'requests-admin': 4 };  // MANAGE_REQUESTS
+
 function currentViewId() {
     return (location.hash || '').replace('#', '').split(/[/?]/)[0] || 'inventory';
 }
 
 window.isAdminUser = function() {
     return !!(window.currentUser && window.currentUser.role === 'admin');
+};
+
+// True for admins (who hold every permission) and for users whose /auth/me bitmask has `bit`.
+window.hasPermission = function(bit) {
+    const u = window.currentUser;
+    if (!u) return false;
+    if (u.role === 'admin') return true;
+    return (((u.permissions | 0) & bit) === bit);
 };
 
 // Auth & Session Management JS
@@ -19,6 +50,7 @@ async function checkSession() {
         const data = await res.json();
         if (!data.user) throw new Error('Not logged in');
         window.currentUser = data.user;
+        await window.loadFeatures();
         updateUserUI();
         closeAuthModal(); // Close modal if session is valid!
         if (data.user.must_change_password) {
@@ -61,7 +93,27 @@ function updateUserUI() {
     // to Inventory if reached by URL. The APIs behind them are admin-only too.
     const isAdmin = !!(window.currentUser && window.currentUser.role === 'admin');
     document.querySelectorAll('.admin-only').forEach(el => { el.style.display = isAdmin ? 'flex' : 'none'; });
+    // Permission-gated entries (data-perm="<bit>"): shown to admins and holders of that bit.
+    document.querySelectorAll('[data-perm]').forEach(el => {
+        el.style.display = window.hasPermission(parseInt(el.dataset.perm, 10)) ? 'flex' : 'none';
+    });
     const view = currentViewId();
+    const permBit = window.PERMISSION_VIEWS[view];
+    if (permBit && window.currentUser) {
+        if (!window.hasPermission(permBit)) {
+            location.hash = '#inventory';
+        } else if (typeof navigateTo === 'function') {
+            navigateTo(view);
+        }
+    }
+    // Switched-off modules: hide their nav links and cards, and leave their views.
+    document.querySelectorAll('[data-feature]').forEach(el => {
+        if (!window.featureEnabled(el.dataset.feature)) el.style.display = 'none';
+        else if (!el.classList.contains('admin-only')) el.style.display = '';
+    });
+    const viewFeature = window.FEATURE_VIEWS[view];
+    if (viewFeature && !window.featureEnabled(viewFeature)) location.hash = '#inventory';
+    if (window.refreshRequestsBadge) window.refreshRequestsBadge();
     // Library rescans are admin-only (POST /inventory/scan).
     const rescanBtn = document.getElementById('rescan-btn');
     if (rescanBtn) rescanBtn.style.display = (isAdmin && view === 'inventory') ? '' : 'none';
@@ -97,6 +149,7 @@ function closeAuthModal() {
 async function handleLogout() {
     await fetch('/api/v1/auth/logout', { method: 'POST' });
     window.currentUser = null;
+    window.features = null;
     updateUserUI();
     showToast('Logged out successfully.');
     checkSession(); // Force log in modal again
@@ -235,6 +288,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     console.log('2FA Login Result:', verifyData);
                     if (verifyData && verifyData.user) {
                         window.currentUser = verifyData.user;
+                        await window.loadFeatures();
                         updateUserUI();
                         closeAuthModal();
                         if (verifyData.user.must_change_password) {
@@ -248,6 +302,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else {
                     if (data && data.user) {
                         window.currentUser = data.user;
+                        await window.loadFeatures();
                         updateUserUI();
                         closeAuthModal();
                         if (data.user.must_change_password) {

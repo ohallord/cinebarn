@@ -1,14 +1,14 @@
-# Contributing to Media Manager
+# Contributing to Reelhouse
 
 ## Your first contribution
 
-New here? Welcome. Start with an issue labeled [`good first issue`](https://github.com/ohallord/media-manager/labels/good%20first%20issue) or [`first timers only`](https://github.com/ohallord/media-manager/labels/first%20timers%20only). Comment on it so nobody else picks it up, and ask in [Discussions](https://github.com/ohallord/media-manager/discussions) if anything is unclear. Docs fixes are welcome too: look for the `documentation` label.
+New here? Welcome. Start with an issue labeled [`good first issue`](https://github.com/ohallord/reelhouse/labels/good%20first%20issue) or [`first timers only`](https://github.com/ohallord/reelhouse/labels/first%20timers%20only). Comment on it so nobody else picks it up, and ask in [Discussions](https://github.com/ohallord/reelhouse/discussions) if anything is unclear. Docs fixes are welcome too: look for the `documentation` label.
 
 ## What to expect
 
 I aim to reply to new issues and pull requests within a week.
 
-Vulnerability reports follow the response times in the [security policy](https://github.com/ohallord/media-manager/security/policy). How decisions get made is in [GOVERNANCE.md](GOVERNANCE.md). What is planned, and what was decided against, is in [ROADMAP.md](ROADMAP.md).
+Vulnerability reports follow the response times in the [security policy](https://github.com/ohallord/reelhouse/security/policy). How decisions get made is in [GOVERNANCE.md](GOVERNANCE.md). What is planned, and what was decided against, is in [ROADMAP.md](ROADMAP.md).
 
 ## Set up
 
@@ -84,7 +84,7 @@ People taking part in this project are expected to follow the [Code of Conduct](
 
 ## Security
 
-Do not open a public issue for a vulnerability. Follow the [security policy](https://github.com/ohallord/media-manager/security/policy).
+Do not open a public issue for a vulnerability. Follow the [security policy](https://github.com/ohallord/reelhouse/security/policy).
 
 ## License
 

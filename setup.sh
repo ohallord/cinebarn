@@ -1,5 +1,5 @@
 #!/bin/bash
-# Guided first-time setup for Media Manager: checks prerequisites, creates a
+# Guided first-time setup for Reelhouse: checks prerequisites, creates a
 # virtualenv, installs dependencies, generates a .env with a real JWT secret
 # and admin credentials, initializes the database, and optionally installs
 # the watcher/web-portal as systemd services. Safe to re-run - existing
@@ -39,7 +39,7 @@ if [ ! -f "main.py" ] || [ ! -d "media_manager" ]; then
     exit 1
 fi
 
-echo "=== Media Manager Setup ==="
+echo "=== Reelhouse Setup ==="
 echo ""
 
 echo "--- 1. Checking prerequisites ---"
@@ -148,7 +148,7 @@ if [[ "$INSTALL_WEB" =~ ^[Yy]$ ]]; then
 
     cat <<EOF | sudo tee "$SERVICE_FILE" > /dev/null
 [Unit]
-Description=Media Manager Web Portal
+Description=Reelhouse Web Portal
 After=network.target
 
 [Service]
