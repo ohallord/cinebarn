@@ -57,7 +57,7 @@ function trendingActionHtmlForStatus(item, idx) {
     if (item.status === 'in_sonarr') {
         return '<span class="badge" style="background-color: var(--accent-color); color: #fff;">📥 Already In Sonarr</span>';
     }
-    return `<button class="btn btn-primary btn-sm" onclick="promptAddTrendingItem(${idx})">+ Add</button>`;
+    return `<button class="btn btn-primary btn-sm touch-44" onclick="promptAddTrendingItem(${idx})">+ Add</button>`;
 }
 
 function renderTrending(data) {

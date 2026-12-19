@@ -90,7 +90,7 @@ flowchart LR
 
 Run the automated test suite via the isolated-DB wrapper - **never** `python3 main.py test`,
 `python3 -m unittest discover`, or a bare `coverage run` directly. On a checkout that also
-runs the watcher, the default `DB_PATH` is the live database, and the wrapper points the
+runs the watcher (unless it was installed with `MM_DB_PATH`), the default `DB_PATH` is the live database, and the wrapper points the
 tests at a throwaway SQLite file instead:
 ```bash
 bash scripts/run_tests.sh              # run the suite
@@ -199,8 +199,13 @@ flowchart TD
   (`search_now`). Failures use `showToast` rather than `alert()`. My Requests
   joins `/download-queue` by title so in-progress grabs show a percent.
 - Inventory `DELETE /items/{id}` and `POST /duplicates/delete-worse` return
-  409 when `volume_is_healthy` is false (empty/unmounted volume), matching
-  the watcher purge safety rule.
+  409 when the volume is unhealthy (empty/unmounted), matching the watcher
+  purge safety rule. The check runs on `quality.resolve_volume(item.path)`
+  (longest configured media root, else the mount point), never on the stored
+  `storage_volume`, which older mover/watcher rows carry wrongly as `/media`.
+  `process_file` resolves the volume the same way when none is passed.
+  `main.py fix-storage-volumes` backfills stored values (dry run; `--apply`
+  writes).
 
 ---
 
@@ -308,7 +313,10 @@ flowchart TD
 Search Media (`GET /api/v1/integrations/search`) uses the same idea:
 `SEARCH_REMOTE_TIMEOUT_SECONDS` around Radarr/Sonarr lookup,
 `SEARCH_LIBRARY_IDS_TIMEOUT_SECONDS` around library ID maps, and
-`SEARCH_ENRICH_TIMEOUT_SECONDS` around `_populate_media_details`. The SPA
+`SEARCH_ENRICH_TIMEOUT_SECONDS` around `_populate_media_details`. Remote
+results are dropped only when they match an owned title by tmdbId/tvdbId
+(resolved from the Radarr/Sonarr library) or, without an id, by exact normalized
+title - never by substring, so franchise entries stay visible. The SPA
 parses those responses with `parseApiJson` so a remaining 502/504 HTML body
 shows a timeout message instead of `JSON.parse: unexpected character`.
 
@@ -344,8 +352,9 @@ flowchart TD
 - Downloads Radarr/Sonarr queue rows can **remove**, **retry** (warning/error),
   or **search now**.
 - Admin and Logs show a **watcher heartbeat**. The host watcher POSTs
-  `/api/v1/watcher/heartbeat` into the Kubernetes-hosted database (checkout SQLite is a
-  different file than `/config/media.db`). Default URL is the host NodePort
+  `/api/v1/watcher/heartbeat` into the web app's database. Liveness goes over HTTP so it
+  works even when the watcher uses a different `DB_PATH` than the web app; to share one
+  SQLite file, install with `MM_DB_PATH` set to the web app's `DB_PATH`. Default URL is the host NodePort
   `http://127.0.0.1:18088/...` because `media.local` does not resolve here.
   `WATCHER_HEARTBEAT_TOKEN` has no default: the endpoint returns 503 until it is
   set on the web app, and the watcher skips the HTTP beat until it is set there.
@@ -462,10 +471,37 @@ flowchart TD
 ---
 
 ### Duplicate groups
-`quality.update_duplicate_groups` groups by `media_type:title` (plus
-`SxxEyy` for TV), keeps the highest `quality_score` as `best_media_id`, and
+`quality.update_duplicate_groups` groups movies by `movie:title`. TV groups by
+`tv:<series>:SxxEyy`, where `quality.tv_series_name` takes the series from the
+show folder above `Season N/`/`Specials/`, else the `Show - 4x02 - ...` filename
+prefix, else the guessit title. `MediaItem.title` is the *episode* title for
+files in season folders, so keying TV on it split one episode's copies and
+merged different shows sharing an episode title ("Episode 2"). The series key
+is lowercased and punctuation-folded but keeps years/country tags, so
+`Hostage (2023)` and `Hostage (2025)` never merge (a missed duplicate is safe;
+a false one can delete the wrong file). Each run deletes every group whose key
+no longer has duplicates and unlinks singleton items. It keeps the highest `quality_score` as `best_media_id`, and
 flushes a new `DuplicateGroup` before linking items so they get its id on the
 same run (`tests/test_duplicate_group_first_link.py`).
+
+**Delete-Worse selection** (`quality.plan_duplicate_group`, used by
+`GET /duplicates` recommendations, `POST /duplicates/delete-worse` and
+`main.py dedupe-preview`): the keeper is an organized copy (inside a
+show/season/movie folder) over a loose file in the volume root or a `MEDIA_DIRECTORIES` root (mover-indexed rows can carry `storage_volume=/media`), even when the
+loose file scored higher; otherwise the highest `quality_score`. It never
+deletes a multi-episode file (`1x01-02`, `S01E01-E02`, or a guessit episode
+list: it also holds the next episode) or an item mid transcode swap
+(`swap_locked_sync`). `delete-worse?dry_run=true` returns `would_delete`,
+`would_keep`, `skipped` and `would_free_bytes` and deletes nothing.
+Nothing deletes duplicates automatically; `daily_duplicate_checker` only regroups.
+
+**Mover and TV**: `mover.move_if_better` matches an existing TV copy on the
+same series key + season + episode (not `MediaItem.title`, which is the
+episode title for season-folder files; matching on it made every new copy
+`NEW_MEDIA` and dropped it loose into the volume root). A TV file goes into
+the series' season folder: an existing copy's (or same-season sibling's)
+folder, else a show folder in `dest_dir` with the same series key, else
+`<dest_dir>/<Series>/Season N/`. The mover never deletes the old copy.
 
 ## 14. Library Cleanup Wizard
 
@@ -486,8 +522,22 @@ flowchart TD
 ```
 
 - **Admin-only**: Setup, Paths, Users, Playback, Cleanup, H.265 Migration,
-  Downloads, Duplicates, and Logs sit under the Admin nav. On a phone the
-  main links are a fixed bottom bar and the Admin subnav scrolls above it.
+  Downloads, Duplicates, and Logs sit under the Admin nav. On a phone (<=768px)
+  the bottom bar holds five tabs (Library, Find, Requests, Calendar, More); Help
+  and the Admin pages live on the More page (`view-more`, `more.js`), which stays
+  lit for them. The top bar collapses to the per-view `.top-header`, a slim sticky
+  bar that `more.js` hides on scroll down (`body.shell-hidden`) and restores on
+  scroll up. `more.js` measures the tab bar into `--tabbar-h` for content
+  padding. The Find pills scroll with the page; the Admin subnav is hidden.
+  Phone views (phase 3): Library uses a 3-column grid, a Filter chip and
+  bottom sheet (`#inv-filter-sheet` in `inventory.js`; it pushes a history entry
+  so Back, Escape and the backdrop close it, and `navigateTo` closes it) that
+  drives `#filter-resolution` and a `sort` query param on
+  `GET /api/v1/inventory/items` (`title`, `added`, `size`, `quality`; movies only),
+  and the vertical `#az-jump-strip` as a fixed right-edge index with drag scrub.
+  Coming Soon and Search heroes collapse to one row and Search scrolls results
+  into view; Users cards put Delete in a `details.user-overflow` menu. `.touch-44`
+  gives 44px targets. Desktop (>768px) is unchanged.
   Non-admins are
   bounced to Library if they open those hashes (`ADMIN_ONLY_VIEWS` in `auth.js`,
   checked in `navigateTo`). Every `/api/v1/cleanup`, `/api/v1/redownload` and

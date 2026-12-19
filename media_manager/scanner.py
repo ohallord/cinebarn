@@ -1,4 +1,5 @@
 import os
+from typing import Optional
 import logging
 from datetime import datetime
 from guessit import guessit
@@ -6,7 +7,7 @@ from media_manager.config import MEDIA_DIRECTORIES, VIDEO_EXTENSIONS, AUDIO_EXTE
 from media_manager.metadata import apply_probe_details, get_video_metadata
 from media_manager.database import SyncSessionLocal
 from media_manager.models import MediaItem, MonitoredDirectory
-from media_manager.quality import calculate_quality_score, update_duplicate_groups
+from media_manager.quality import calculate_quality_score, resolve_volume, update_duplicate_groups
 
 logger = logging.getLogger(__name__)
 
@@ -85,11 +86,13 @@ def scan_all():
     update_duplicate_groups()
     logger.info("Media inventory scan completed.")
 
-def process_file(file_path: str, storage_volume: str = "/media"):
+def process_file(file_path: str, storage_volume: Optional[str] = None):
     """
     Processes a single file: extracts metadata via ffprobe, calculates quality score, and upserts to DB.
     Returns True when the row was upserted with a successful ffprobe result.
     """
+    if not storage_volume:
+        storage_volume = resolve_volume(file_path)
     try:
         if _is_transcode_output_in_flight(file_path):
             # The transcoder is mid-swap: its completion call updates the
