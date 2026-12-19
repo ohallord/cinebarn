@@ -4,7 +4,7 @@ import logging
 from guessit import guessit
 from media_manager.config import UID, GID, PERMISSIONS
 from media_manager.metadata import get_video_metadata
-from media_manager.quality import calculate_quality_score
+from media_manager.quality import _SEASON_DIR_RE, _series_key, calculate_quality_score, tv_series_key, tv_series_name
 from media_manager.scanner import guess_int, guess_text, process_file
 from media_manager.database import SyncSessionLocal
 from media_manager.models import MediaItem, FileMoveLog
@@ -46,12 +46,12 @@ def move_if_better(src_path: str, dest_dir: str, media_type: str = None) -> bool
             video_bitrate=(new_metadata.get("details") or {}).get("video_bitrate"),
         )
 
-        # Query existing item in DB
-        query = session.query(MediaItem).filter(MediaItem.title.ilike(title), MediaItem.media_type == m_type)
+        target_dir = dest_dir
         if m_type == "tv" and season is not None and episode is not None:
-            query = query.filter(MediaItem.season == season, MediaItem.episode == episode)
-        
-        best_existing = query.order_by(MediaItem.quality_score.desc()).first()
+            best_existing, target_dir = _find_tv_existing(session, src_path, title, season, episode, dest_dir)
+        else:
+            query = session.query(MediaItem).filter(MediaItem.title.ilike(title), MediaItem.media_type == m_type)
+            best_existing = query.order_by(MediaItem.quality_score.desc()).first()
 
         existing_score = best_existing.quality_score if best_existing else 0
         should_move = False
@@ -78,18 +78,9 @@ def move_if_better(src_path: str, dest_dir: str, media_type: str = None) -> bool
             return False
 
         if should_move:
-            # Ensure target parent directories exist
-            if not os.path.exists(dest_dir):
-                os.makedirs(dest_dir, exist_ok=True)
-            
-            # Apply ownership and 775 permissions to destination directory
-            try:
-                os.chown(dest_dir, UID, GID)
-                os.chmod(dest_dir, 0o775)
-            except Exception as e:
-                logger.warning(f"Could not update directory permissions for {dest_dir}: {e}")
+            _ensure_dirs(dest_dir, target_dir)
 
-            dest_path = os.path.join(dest_dir, os.path.basename(src_path))
+            dest_path = os.path.join(target_dir, os.path.basename(src_path))
             src_size = os.path.getsize(src_path)
 
             logger.info(f"[COPY_START] Copying {src_path} -> {dest_path}")
@@ -148,3 +139,66 @@ def move_if_better(src_path: str, dest_dir: str, media_type: str = None) -> bool
         return False
     finally:
         session.close()
+
+
+def _set_dir_perms(path: str) -> None:
+    try:
+        os.chown(path, UID, GID)
+        os.chmod(path, 0o775)
+    except Exception as e:
+        logger.warning(f"Could not update directory permissions for {path}: {e}")
+
+
+def _ensure_dirs(dest_dir: str, target_dir: str) -> None:
+    """Create dest_dir and target_dir (a show/season folder under it, or an
+    existing copy's folder) and give the ones we touch 775 + media ownership."""
+    to_fix = [dest_dir]
+    d = target_dir
+    while d and d != dest_dir and not os.path.exists(d):
+        to_fix.append(d)
+        d = os.path.dirname(d)
+    os.makedirs(target_dir, exist_ok=True)
+    os.makedirs(dest_dir, exist_ok=True)
+    for path in to_fix:
+        _set_dir_perms(path)
+
+
+def _find_show_dir_on_disk(dest_dir: str, key: str):
+    try:
+        for entry in sorted(os.listdir(dest_dir)):
+            full = os.path.join(dest_dir, entry)
+            if os.path.isdir(full) and _series_key(entry) == key:
+                return full
+    except OSError:
+        pass
+    return None
+
+
+def _find_tv_existing(session, src_path: str, title: str, season: int, episode: int, dest_dir: str):
+    """Match a TV file on series key + season + episode, not MediaItem.title:
+    for files in Show/Season N/ the title is the EPISODE title, so a title
+    match never found them and every new copy landed loose in the volume root.
+
+    Returns (best existing copy or None, folder the new file should go in).
+    """
+    series = tv_series_name(src_path, title)
+    key = _series_key(series)
+    same_season = [
+        i for i in session.query(MediaItem).filter(MediaItem.media_type == "tv", MediaItem.season == season)
+        if tv_series_key(i.path, i.title) == key
+    ]
+    same_season.sort(key=lambda i: i.quality_score or 0, reverse=True)
+    matches = [i for i in same_season if i.episode == episode]
+    best_existing = matches[0] if matches else None
+
+    def _organized(item):
+        return _SEASON_DIR_RE.match(os.path.basename(os.path.dirname(item.path)))
+
+    for item in matches + [i for i in same_season if i.episode != episode]:
+        if _organized(item):
+            return best_existing, os.path.dirname(item.path)
+    show_dir = _find_show_dir_on_disk(dest_dir, key)
+    if not show_dir:
+        safe = series.replace(os.sep, " ").strip() or title
+        show_dir = os.path.join(dest_dir, safe)
+    return best_existing, os.path.join(show_dir, f"Season {season}")

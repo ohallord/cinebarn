@@ -1,4 +1,5 @@
 import os
+import re
 import hashlib
 import io
 import json
@@ -337,7 +338,48 @@ async def search_media_local_and_remote(
         for item in local_items
     ]
 
-    local_titles_clean = {item.title.lower().strip() for item in local_items}
+    # Retrieve library items to resolve tmdbId / tvdbId for local items
+    library_items = []
+    if formatted_local_items:
+        try:
+            if search_type == "movie":
+                radarr_cfg = await db.execute(select(IntegrationConfig).where(IntegrationConfig.service_name == "radarr"))
+                r_c = radarr_cfg.scalar_one_or_none()
+                if r_c and r_c.enabled:
+                    r_client = RadarrClient(r_c.api_url, r_c.api_key_encrypted, http_client=SHARED_HTTP_CLIENT)
+                    library_items = await asyncio.wait_for(
+                        r_client.get_movies(),
+                        timeout=SEARCH_LIBRARY_IDS_TIMEOUT_SECONDS,
+                    )
+            else:
+                sonarr_cfg = await db.execute(select(IntegrationConfig).where(IntegrationConfig.service_name == "sonarr"))
+                s_c = sonarr_cfg.scalar_one_or_none()
+                if s_c and s_c.enabled:
+                    s_client = SonarrClient(s_c.api_url, s_c.api_key_encrypted, http_client=SHARED_HTTP_CLIENT)
+                    library_items = await asyncio.wait_for(
+                        s_client.get_series(),
+                        timeout=SEARCH_LIBRARY_IDS_TIMEOUT_SECONDS,
+                    )
+        except Exception as e:
+            logger.warning(f"Failed to fetch library items for local search matching: {e}")
+
+    def _norm_title(value):
+        return re.sub(r"[\W_]+", "", (value or "").lower())
+
+    # Owned titles: match remote results by id when the local item's id is known,
+    # otherwise by exact normalized title. Never by substring (it hides franchises).
+    local_owned_ids = set()
+    local_titles_no_id = set()
+    for lt in {item.title for item in local_items}:
+        match = next((i for i in library_items if _norm_title(i.get("title")) == _norm_title(lt)), None)
+        owned_id = None
+        if match:
+            owned_id = match.get("tmdbId") if search_type == "movie" else match.get("tvdbId")
+        if owned_id:
+            local_owned_ids.add(owned_id)
+        else:
+            local_titles_no_id.add(_norm_title(lt))
+    remote_id_key = "tmdbId" if search_type == "movie" else "tvdbId"
 
     # Step 2: Query Radarr (for movies) or Sonarr (for TV shows) ONLY for missing items
     remote_results = []
@@ -368,13 +410,12 @@ async def search_media_local_and_remote(
 
         # Filter out remote results that already exist in local library
         for remote in raw_remote[:20]:
-            remote_title = (remote.get("title") or "").lower().strip()
-            
-            exists_locally = any(
-                lt in remote_title or remote_title in lt 
-                for lt in local_titles_clean
+            remote_id = remote.get(remote_id_key)
+            exists_locally = bool(
+                (remote_id and remote_id in local_owned_ids)
+                or _norm_title(remote.get("title")) in local_titles_no_id
             )
-            
+
             # ONLY return Radarr or Sonarr results if there ISN'T a local copy already
             if not exists_locally:
                 remote_results.append(remote)
@@ -390,30 +431,6 @@ async def search_media_local_and_remote(
             if t_key not in local_grouped:
                 local_grouped[t_key] = []
             local_grouped[t_key].append(l_item)
-
-        # Retrieve library items to resolve tmdbId / tvdbId for local items
-        library_items = []
-        try:
-            if search_type == "movie":
-                radarr_cfg = await db.execute(select(IntegrationConfig).where(IntegrationConfig.service_name == "radarr"))
-                r_c = radarr_cfg.scalar_one_or_none()
-                if r_c and r_c.enabled:
-                    r_client = RadarrClient(r_c.api_url, r_c.api_key_encrypted, http_client=SHARED_HTTP_CLIENT)
-                    library_items = await asyncio.wait_for(
-                        r_client.get_movies(),
-                        timeout=SEARCH_LIBRARY_IDS_TIMEOUT_SECONDS,
-                    )
-            else:
-                sonarr_cfg = await db.execute(select(IntegrationConfig).where(IntegrationConfig.service_name == "sonarr"))
-                s_c = sonarr_cfg.scalar_one_or_none()
-                if s_c and s_c.enabled:
-                    s_client = SonarrClient(s_c.api_url, s_c.api_key_encrypted, http_client=SHARED_HTTP_CLIENT)
-                    library_items = await asyncio.wait_for(
-                        s_client.get_series(),
-                        timeout=SEARCH_LIBRARY_IDS_TIMEOUT_SECONDS,
-                    )
-        except Exception as e:
-            logger.warning(f"Failed to fetch library items for local search matching: {e}")
 
         for g_title, g_items in local_grouped.items():
             # Try to match the local title with Radarr / Sonarr library items

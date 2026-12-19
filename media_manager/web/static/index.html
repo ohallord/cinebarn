@@ -6,7 +6,7 @@
     <title>Media Manager Web Portal</title>
     <link rel="icon" type="image/svg+xml" href="/static/img/logo.svg">
     <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
-    <link rel="stylesheet" href="/static/css/main.css?v=shelf8">
+    <link rel="stylesheet" href="/static/css/main.css?v=shell2">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
@@ -36,6 +36,7 @@
                 <a href="#calendar" class="nav-item" id="nav-calendar">Calendar</a>
                 <a href="#help" class="nav-item" id="nav-help">Help</a>
                 <a href="#admin" class="nav-item admin-only" id="nav-admin">Admin</a>
+                <a href="#more" class="nav-item mobile-only" id="nav-more">More</a>
             </nav>
             <div class="shelf-tools">
                 <div class="theme-switcher">
@@ -169,6 +170,44 @@
                 </div>
 
                 <div class="pagination-bar" id="pagination-container"></div>
+            </section>
+
+            <section id="view-more" class="view-section">
+                <div class="more-group">
+                    <h3 class="more-group-title">Account</h3>
+                    <div class="more-list">
+                        <div class="more-row">
+                            <span>Theme</span>
+                            <div class="more-theme-pills">
+                                <button type="button" class="theme-btn-pill" data-theme-mode="light">Light</button>
+                                <button type="button" class="theme-btn-pill" data-theme-mode="dark">Dark</button>
+                                <button type="button" class="theme-btn-pill active" data-theme-mode="system">System</button>
+                            </div>
+                        </div>
+                        <button type="button" class="more-row more-chevron" id="more-change-password" onclick="window.openChangePasswordModal()">Change password</button>
+                        <a href="#help" class="more-row">Help</a>
+                    </div>
+                </div>
+                <div class="more-group admin-only">
+                    <h3 class="more-group-title">Admin</h3>
+                    <div class="more-list">
+                        <a href="#admin" class="more-row admin-only">Setup</a>
+                        <a href="#paths" class="more-row admin-only">Paths</a>
+                        <a href="#users" class="more-row admin-only">Users</a>
+                        <a href="#playback" class="more-row admin-only">Playback</a>
+                        <a href="#downloads" class="more-row admin-only">Downloads</a>
+                        <a href="#duplicates" class="more-row admin-only">Duplicates</a>
+                        <a href="#cleanup" class="more-row admin-only">Cleanup</a>
+                        <a href="#transcode" class="more-row admin-only">H.265</a>
+                        <a href="#logs" class="more-row admin-only">Logs</a>
+                    </div>
+                </div>
+                <div class="more-group">
+                    <div class="more-list">
+                        <button type="button" class="more-row" id="more-signout">Sign out</button>
+                    </div>
+                    <div class="more-version" id="more-version"></div>
+                </div>
             </section>
 
             <section id="view-duplicates" class="view-section">
@@ -518,13 +557,14 @@
     <script src="/static/js/utils.js?v=shelf2"></script>
     <script src="/static/js/theme.js?v=10.3"></script>
     <script src="/static/js/auth.js?v=shelf1"></script>
+    <script src="/static/js/more.js?v=1.1"></script>
     <script src="/static/js/inventory.js?v=shelf2"></script>
     <script src="/static/js/duplicates.js?v=10.2"></script>
     <script src="/static/js/cleanup_wizard.js?v=1.0"></script>
     <script src="/static/js/empty_files.js?v=1.1"></script>
     <script src="/static/js/transcode.js?v=1.1"></script>
     <script src="/static/js/media_search.js?v=shelf2"></script>
-    <script src="/static/js/media_detail.js?v=shelf2"></script>
+    <script src="/static/js/media_detail.js?v=shelf3"></script>
     <script src="/static/js/downloads.js?v=10.5"></script>
     <script src="/static/js/calendar.js?v=11.2"></script>
     <script src="/static/js/media_calendar_grid.js?v=1.3"></script>
@@ -536,7 +576,7 @@
     <script src="/static/js/logs.js?v=10.2"></script>
     <script src="/static/js/admin_users.js?v=1.2.3"></script>
     <script src="/static/js/admin_integrations.js?v=10.5"></script>
-    <script src="/static/js/admin_playback.js?v=1.0"></script>
+    <script src="/static/js/admin_playback.js?v=1.1"></script>
     <script>
         window.loadAdminView = function() {
             if (window.loadAdminIntegrations) window.loadAdminIntegrations();
@@ -544,6 +584,7 @@
 
         // SPA View Router
         function navigateTo(viewId, topic) {
+            if (window.closeMediaDetail) window.closeMediaDetail();
             if ((window.ADMIN_ONLY_VIEWS || []).includes(viewId) && !(window.isAdminUser && window.isAdminUser())) {
                 // Non-admins never see these; before login resolves, wait for updateUserUI to re-navigate.
                 if (window.currentUser) location.hash = '#inventory';
@@ -561,6 +602,7 @@
                 trending: 'Trending',
                 'my-requests': 'My Requests',
                 help: 'Help',
+                more: 'More',
                 logs: 'Logs',
                 admin: 'Setup',
                 paths: 'Paths',
@@ -588,6 +630,11 @@
             if (adminViews.indexOf(viewId) !== -1) {
                 const admin = document.getElementById('nav-admin');
                 if (admin) admin.classList.add('active');
+            }
+            // On phones the Help and Admin tabs are folded into More, so keep it lit.
+            if (adminViews.indexOf(viewId) !== -1 || viewId === 'help') {
+                const more = document.getElementById('nav-more');
+                if (more) more.classList.add('active');
             }
             if (viewId === 'admin') {
                 const setup = document.getElementById('nav-admin-setup');

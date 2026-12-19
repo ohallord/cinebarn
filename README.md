@@ -35,7 +35,10 @@ gives up on it.
 
 Files for the same title are grouped and ranked by a quality score: 4K beats
 1080p, Atmos beats TrueHD, TrueHD beats DTS, and bitrate breaks ties. The best
-copy is marked in the UI.
+copy is marked in the UI. Delete-Worse keeps a copy in a show/season or movie
+folder over a loose file in the library root, never deletes a file that holds
+more than one episode, and `python3 main.py dedupe-preview` prints its plan
+without deleting anything.
 
 ### The verified file mover
 
@@ -43,7 +46,8 @@ The watcher process monitors the download folders in `SOURCE_DIRECTORIES`.
 When a new file scores higher than every copy already in the library (or
 there is no copy yet), the watcher copies it into place, checks that the copy exists and has the same
 non-zero size as the source, and only then truncates the source. Every move,
-failed or not, gets a row in the audit log.
+failed or not, gets a row in the audit log. TV episodes are matched by series,
+season and episode and land in the show's `Season N/` folder.
 
 ### Radarr/Sonarr integration
 

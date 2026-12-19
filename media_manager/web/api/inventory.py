@@ -10,7 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from media_manager.database import get_async_db
 from media_manager.models import MediaItem, DuplicateGroup
 from media_manager.scanner import scan_all
-from media_manager.quality import update_duplicate_groups
+from media_manager.quality import plan_duplicate_group, update_duplicate_groups
+from media_manager.web.services.transcode_jobs import swap_locked_sync
 
 router = APIRouter(prefix="/api/v1/inventory", tags=["inventory"])
 
@@ -251,6 +252,15 @@ async def get_inventory_counts(
 DUPLICATES_CACHE_TIMESTAMP: float = 0
 DUPLICATES_CACHE_DATA: Optional[dict] = None
 
+async def _swap_protected_ids(db: AsyncSession) -> set:
+    """Items mid transcode swap: their file is about to move, never delete them."""
+    try:
+        return (await db.run_sync(swap_locked_sync))["item_ids"]
+    except Exception as e:
+        logging.warning(f"Could not read transcode swap locks: {e}")
+        return set()
+
+
 def clear_duplicates_cache():
     global DUPLICATES_CACHE_TIMESTAMP, DUPLICATES_CACHE_DATA
     DUPLICATES_CACHE_TIMESTAMP = 0
@@ -290,6 +300,7 @@ async def list_duplicate_groups(
         for item in all_cand_result.scalars().all():
             candidates_by_group.setdefault(item.duplicate_group_id, []).append(item)
 
+    protected_ids = await _swap_protected_ids(db)
     response_groups = []
     total_worse_files = 0
     total_reclaimable_bytes = 0
@@ -300,8 +311,10 @@ async def list_duplicate_groups(
         if not candidates or len(candidates) < 2:
             continue
 
-        best_item = candidates[0]
-        worse_candidates = candidates[1:]
+        plan = plan_duplicate_group(candidates, protected_ids)
+        best_item = plan["keep"]
+        worse_candidates = plan["delete"]
+        skipped = plan["skipped_multi_episode"] + plan["skipped_protected"]
 
         total_worse_files += len(worse_candidates)
         total_reclaimable_bytes += sum(c.size_bytes for c in worse_candidates)
@@ -346,7 +359,18 @@ async def list_duplicate_groups(
                     "recommendation": "DELETE"
                 }
                 for c in worse_candidates
-            ]
+            ],
+            "skipped_items": [
+                {
+                    "id": c.id,
+                    "path": c.path,
+                    "quality_score": c.quality_score,
+                    "size_bytes": c.size_bytes,
+                    "recommendation": "SKIP",
+                    "reason": "multi_episode" if c in plan["skipped_multi_episode"] else "transcode_swap",
+                }
+                for c in skipped
+            ],
         })
 
     data = {
@@ -380,8 +404,8 @@ async def delete_inventory_item(
         raise HTTPException(status_code=404, detail="Media item not found")
 
     file_path = item.path
-    from media_manager.quality import volume_is_healthy
-    if not volume_is_healthy(item.storage_volume):
+    from media_manager.quality import item_volume_is_healthy, resolve_volume
+    if not item_volume_is_healthy(item):
         raise HTTPException(
             status_code=409,
             detail="Storage volume looks unmounted or empty; refusing to delete this file or its inventory row.",
@@ -411,12 +435,15 @@ async def delete_inventory_item(
 @router.post("/duplicates/delete-worse")
 async def delete_worse_duplicates(
     group_id: Optional[str] = Query("all", description="Group ID or 'all'"),
+    dry_run: bool = Query(False, description="Return what would be kept/deleted; delete nothing"),
     db: AsyncSession = Depends(get_async_db),
     admin_user: get_admin_user = Depends(get_admin_user)
 ):
     """
-    Deletes recommended worse duplicate files (lower quality score) in parallel for maximum speed.
-    Instantly purges duplicate cache. Requires Admin authorization.
+    Deletes recommended worse duplicate files in parallel. Selection is
+    quality.plan_duplicate_group: an organized copy is kept over a loose
+    volume-root file, and multi-episode or mid-swap files are never deleted.
+    dry_run=true returns the plan and deletes nothing. Requires Admin.
     """
     from concurrent.futures import ThreadPoolExecutor
     import asyncio
@@ -430,6 +457,9 @@ async def delete_worse_duplicates(
         groups = groups_res.scalars().all()
 
     items_to_delete = []
+    keepers = []
+    skipped = []
+    protected_ids = await _swap_protected_ids(db)
     group_ids = [g.id for g in groups]
     if group_ids:
         all_cand_res = await db.execute(
@@ -443,15 +473,29 @@ async def delete_worse_duplicates(
         for g in groups:
             candidates = candidates_by_group.get(g.id, [])
             if len(candidates) > 1:
-                items_to_delete.extend(candidates[1:])
+                plan = plan_duplicate_group(candidates, protected_ids)
+                keepers.append(plan["keep"])
+                items_to_delete.extend(plan["delete"])
+                skipped.extend(plan["skipped_multi_episode"] + plan["skipped_protected"])
+
+    if dry_run:
+        def _brief(i):
+            return {"id": i.id, "path": i.path, "quality_score": i.quality_score, "size_bytes": i.size_bytes}
+        return {
+            "status": "success", "dry_run": True, "deleted_count": 0,
+            "would_delete": [_brief(i) for i in items_to_delete],
+            "would_keep": [_brief(i) for i in keepers],
+            "skipped": [_brief(i) for i in skipped],
+            "would_free_bytes": sum(i.size_bytes or 0 for i in items_to_delete),
+        }
 
     if not items_to_delete:
         return {"status": "success", "deleted_count": 0, "freed_bytes": 0, "deleted_files": []}
 
-    from media_manager.quality import volume_is_healthy
-    blocked = [item for item in items_to_delete if not volume_is_healthy(item.storage_volume)]
+    from media_manager.quality import item_volume_is_healthy, resolve_volume
+    blocked = [item for item in items_to_delete if not item_volume_is_healthy(item)]
     if blocked:
-        vols = sorted({item.storage_volume for item in blocked if item.storage_volume})
+        vols = sorted({resolve_volume(item.path) for item in blocked})
         raise HTTPException(
             status_code=409,
             detail=f"Refusing delete-worse: storage volume(s) look unmounted or empty: {vols}",
