@@ -208,6 +208,17 @@ async function parseApiJson(res) {
     }
 }
 
+// Permission bits (mirror media_manager/permissions.py); `adminOnly` bits can only be changed by an admin.
+window.PERMISSION_DEFS = [
+    { bit: 1, key: 'add', label: 'Request titles', adminOnly: false },
+    { bit: 2, key: 'auto_approve', label: 'Auto-approve own requests', adminOnly: false },
+    { bit: 4, key: 'manage_requests', label: 'Approve and decline requests', adminOnly: false },
+    { bit: 8, key: 'manage_library', label: 'Manage library', adminOnly: false },
+    { bit: 16, key: 'transcode', label: 'Transcode', adminOnly: false },
+    { bit: 32, key: 'manage_users', label: 'Manage users', adminOnly: true },
+    { bit: 64, key: 'admin', label: 'Admin', adminOnly: true },
+];
+
 function renderDiscoveryCard(item, opts) {
     const type = (opts.type || item.media_type) === 'tv' ? 'tv' : 'movie';
     const tmdbId = Number(item.tmdb_id);
@@ -239,13 +250,19 @@ async function postAddByTmdb(item, opts, mediaType, onSuccess) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
         });
-        const data = await res.json();
+        const data = await parseApiJson(res);
+        if (data.success && data.status === 'pending') {
+            // Needs admin approval: nothing was added, so leave the "add" state alone.
+            showToast('Request sent for approval. Track it under My Requests.', 'success');
+            return 'pending';
+        }
         if (data.success) {
             if (onSuccess) onSuccess();
             showToast(`Requested "${item.title || item.name}". Track it under My Requests.`, 'success');
         } else {
             showToast(`Failed to add title: ${data.error || data.detail || 'Unknown error'}`);
         }
+        return data.success ? 'added' : 'failed';
     } catch (err) {
         showToast(`Error adding title: ${err.message}`);
     }

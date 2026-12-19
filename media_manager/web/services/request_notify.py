@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from media_manager.database import AsyncSessionLocal
 from media_manager.models import IntegrationConfig, RequestNotification, User
 from media_manager.web.services import request_status
+from media_manager.web.services.leader import leadership
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +109,10 @@ async def request_notify_scheduler():
     while True:
         await asyncio.sleep(REQUEST_NOTIFY_INTERVAL_SECONDS)
         try:
-            async with AsyncSessionLocal() as db:
-                await run_request_notifications(db)
+            async with leadership("request_notify") as is_leader:
+                if not is_leader:
+                    continue
+                async with AsyncSessionLocal() as db:
+                    await run_request_notifications(db)
         except Exception as e:
             logger.error(f"[REQUEST_NOTIFY] Sweep failed: {e}", exc_info=True)

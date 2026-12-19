@@ -104,6 +104,42 @@ def test():
     if not result.wasSuccessful():
         raise click.ClickException("Automated tests failed!")
 
+@cli.command(name="dedupe-preview")
+@click.option("--output", type=click.Path(dir_okay=False), default=None, help="Write the plan to this file instead of stdout.")
+def dedupe_preview(output):
+    """Print the delete-worse duplicate plan (keep/delete per group). Deletes nothing."""
+    from media_manager.database import SyncSessionLocal
+    from media_manager.quality import dedupe_plan_from_session
+
+    session = SyncSessionLocal()
+    try:
+        text, totals = dedupe_plan_from_session(session)
+    finally:
+        session.close()
+    if output:
+        with open(output, "w") as f:
+            f.write(text)
+        click.echo(text.splitlines()[0])
+    else:
+        click.echo(text, nl=False)
+
+@cli.command(name="fix-storage-volumes")
+@click.option("--apply", "apply_", is_flag=True, help="Write the changes (default is a dry run).")
+def fix_storage_volumes_cmd(apply_):
+    """Re-resolve every row's storage_volume from its path. Dry run unless --apply."""
+    from media_manager.database import SyncSessionLocal
+    from media_manager.quality import fix_storage_volumes
+
+    session = SyncSessionLocal()
+    try:
+        counts = fix_storage_volumes(session, apply=apply_)
+    finally:
+        session.close()
+    for (old, new), n in sorted(counts.items(), key=lambda kv: -kv[1]):
+        click.echo(f"{n:6d}  {old} -> {new}")
+    verb = "updated" if apply_ else "would update (dry run, pass --apply to write)"
+    click.echo(f"{sum(counts.values())} rows {verb}")
+
 @cli.command()
 @click.option('--username', default='admin', help="Username to reset")
 @click.option('--password', required=True, prompt=True, hide_input=True, help="New password for user")

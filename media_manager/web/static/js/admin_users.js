@@ -21,6 +21,7 @@ window.loadAdminUsers = async function() {
 
         window.loadedUsers = data.users;
         renderAdminUsers(data.users, container);
+        loadRequestPolicyPanel();
     } catch (err) {
         container.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
     }
@@ -131,7 +132,7 @@ function renderAdminUsers(users, container) {
                             ) : ''}
                             ${isCallerAdmin ? `<button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}" onclick="adminResetPassword(this.dataset.id, this.dataset.username)" style="font-size: 0.78rem; min-width: 120px; justify-content: center;">🔑 Reset Password</button>` : ''}
                             <button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" onclick="editUser(this.dataset.id)" style="font-size: 0.78rem; min-width: 120px; justify-content: center;">✏️ Edit</button>
-                            <button class="btn btn-danger btn-sm" data-id="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}" onclick="deleteUser(this.dataset.id, this.dataset.username)" style="font-size: 0.78rem; min-width: 120px; justify-content: center;">🗑️ Delete</button>
+                            <details class="user-overflow"><summary class="btn btn-secondary btn-sm touch-44" aria-label="More actions for ${escapeHtml(u.username)}">⋯</summary><div class="user-overflow-menu" role="menu"><button type="button" role="menuitem" class="user-overflow-danger" data-id="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}" onclick="this.closest('details').open=false; deleteUser(this.dataset.id, this.dataset.username)">Delete user…</button></div></details>
                         </div>
                     </div>
                 `;
@@ -329,6 +330,81 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
+// ---- Permissions (the backend stays the authority; these mirror its rules to disable controls) ----
+function permEditDisabledReason(u) {
+    const me = window.currentUser || {};
+    if (u.id === me.id) return 'You cannot change your own permissions.';
+    if (u.role === 'admin' && me.role !== 'admin') return 'Only an admin can change an admin account.';
+    if (!window.hasPermission(32)) return 'You need the Manage users permission.';
+    return '';
+}
+
+function permEditDisabled(u) {
+    return !!permEditDisabledReason(u);
+}
+
+function permissionCheckboxes(u) {
+    const me = window.currentUser || {};
+    const meAdmin = me.role === 'admin';
+    const bits = u.permissions | 0;
+    const locked = permEditDisabled(u) || u.role === 'admin';
+    return window.PERMISSION_DEFS.map(def => {
+        const held = meAdmin || ((me.permissions | 0) & def.bit);
+        const disabled = locked || (def.adminOnly && !meAdmin) || !held;
+        const checked = u.role === 'admin' || (bits & def.bit);
+        return `<label class="${disabled ? 'perm-disabled' : ''}"><input type="checkbox" data-bit="${def.bit}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}> ${escapeHtml(def.label)}</label>`;
+    }).join('');
+}
+
+// ---- New-user defaults and quotas (GET: manage users; PUT: admin only) ----
+async function loadRequestPolicyPanel() {
+    const panel = document.getElementById('request-policy-panel');
+    const card = document.getElementById('request-policy-card');
+    if (!panel) return;
+    if (card) card.style.display = window.hasPermission(32) ? '' : 'none';
+    if (!window.hasPermission(32)) return;
+    const isAdmin = window.currentUser && window.currentUser.role === 'admin';
+    try {
+        const res = await fetch('/api/v1/admin/users/request-policy');
+        const pol = await parseApiJson(res);
+        if (!res.ok) throw new Error(pol.detail || 'Failed to load request policy.');
+        const boxes = window.PERMISSION_DEFS.filter(d => d.bit !== 64).map(def => {
+            const checked = (pol.default_permissions | 0) & def.bit;
+            return `<label class="${isAdmin ? '' : 'perm-disabled'}"><input type="checkbox" data-bit="${def.bit}" ${checked ? 'checked' : ''} ${isAdmin ? '' : 'disabled'}> ${escapeHtml(def.label)}</label>`;
+        }).join('');
+        const num = (id, label, val) => `<label style="font-size: 0.78rem;">${label}<input type="number" min="0" id="${id}" value="${Number(val) || 0}" ${isAdmin ? '' : 'disabled'}></label>`;
+        panel.innerHTML = `
+            <p class="muted" style="font-size: 0.8rem;">Applies to accounts created from now on. Existing users keep their permissions.</p>
+            <div class="perm-grid">${boxes}</div>
+            <div class="quota-grid">
+                ${num('rp-quota-movie', 'Movie requests per window (0 = unlimited)', pol.quota_movie_limit)}
+                ${num('rp-quota-tv', 'TV requests per window (0 = unlimited)', pol.quota_tv_limit)}
+                ${num('rp-quota-days', 'Window in days (0 = all time)', pol.quota_days)}
+            </div>
+            ${isAdmin ? '<button type="button" class="btn btn-primary mt-3" id="rp-save" style="min-height: 44px;">Save defaults</button>' : '<p class="muted">Only an admin can change these.</p>'}`;
+        const save = document.getElementById('rp-save');
+        if (save) save.onclick = async () => {
+            let bits = 0;
+            panel.querySelectorAll('input[data-bit]').forEach(cb => { if (cb.checked) bits |= parseInt(cb.dataset.bit, 10); });
+            const val = (id) => Math.max(0, parseInt(document.getElementById(id).value, 10) || 0);
+            try {
+                const r = await fetch('/api/v1/admin/users/request-policy', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ default_permissions: bits, quota_movie_limit: val('rp-quota-movie'), quota_tv_limit: val('rp-quota-tv'), quota_days: val('rp-quota-days') })
+                });
+                const d = await parseApiJson(r);
+                if (!r.ok) throw new Error(d.detail || 'Failed to save defaults');
+                showToast('New-user defaults saved.', 'success');
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        };
+    } catch (err) {
+        panel.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+    }
+}
+
 window.editUser = function(userId) {
     if (!window.loadedUsers) return;
     const u = window.loadedUsers.find(user => user.id === userId);
@@ -389,6 +465,16 @@ window.editUser = function(userId) {
 
                 ${roleSelectHTML}
 
+                <fieldset id="eu-perms" style="border: 1px solid var(--border-color); border-radius: 6px; margin: 0 0 16px; padding: 8px 12px;">
+                    <legend style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary);">Permissions</legend>
+                    <div class="perm-grid">${permissionCheckboxes(u)}</div>
+                    <div class="quota-grid">
+                        <label style="font-size: 0.78rem;">Movie quota override<input type="number" min="0" id="eu-quota-movie" placeholder="Global default" value="${u.quota_movie == null ? '' : Number(u.quota_movie)}" ${permEditDisabled(u) ? 'disabled' : ''}></label>
+                        <label style="font-size: 0.78rem;">TV quota override<input type="number" min="0" id="eu-quota-tv" placeholder="Global default" value="${u.quota_tv == null ? '' : Number(u.quota_tv)}" ${permEditDisabled(u) ? 'disabled' : ''}></label>
+                    </div>
+                    <p class="muted" style="font-size: 0.72rem; margin: 6px 0 0;">Quota: blank uses the global limit, 0 is unlimited. ${permEditDisabled(u) ? escapeHtml(permEditDisabledReason(u)) : ''}</p>
+                </fieldset>
+
                 <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 1.5rem;">
                     <button type="button" id="eu-cancel-btn" class="btn btn-secondary" style="padding: 8px 18px; font-size: 0.85rem;">Cancel</button>
                     <button type="submit" class="btn btn-primary" style="padding: 8px 22px; font-size: 0.85rem;">Save Changes</button>
@@ -426,6 +512,24 @@ window.editUser = function(userId) {
             if (!res.ok) {
                 const data = await res.json();
                 throw new Error(data.detail || 'Failed to update user information');
+            }
+            if (!permEditDisabled(u)) {
+                const quota = (id) => { const v = modal.querySelector(id).value.trim(); return v === '' ? null : parseInt(v, 10); };
+                const permBody = { quota_movie: quota('#eu-quota-movie'), quota_tv: quota('#eu-quota-tv') };
+                if (u.role !== 'admin') {
+                    let bits = 0;
+                    modal.querySelectorAll('#eu-perms input[data-bit]').forEach(cb => { if (cb.checked) bits |= parseInt(cb.dataset.bit, 10); });
+                    permBody.permissions = bits;
+                }
+                const pres = await fetch(`/api/v1/admin/users/${userId}/permissions`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(permBody)
+                });
+                if (!pres.ok) {
+                    const pdata = await parseApiJson(pres);
+                    throw new Error(pdata.detail || 'Failed to update permissions');
+                }
             }
 
             showToast('User information updated successfully.');
@@ -512,3 +616,10 @@ window.deleteUser = function(userId, username) {
     };
 };
 
+
+// Close any open card overflow menu when tapping elsewhere.
+document.addEventListener('click', (e) => {
+    document.querySelectorAll('details.user-overflow[open]').forEach(d => {
+        if (!d.contains(e.target)) d.open = false;
+    });
+});

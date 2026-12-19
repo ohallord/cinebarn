@@ -164,6 +164,29 @@ class TestStartProbeBackfill(unittest.TestCase):
 
         asyncio.run(scenario())
 
+    def test_backfill_is_skipped_when_another_replica_holds_the_lock(self):
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def not_leader(name, hold=True):
+            self.assertEqual((name, hold), ("probe_backfill", False))
+            yield False
+
+        async def scenario():
+            run = AsyncMock()
+            with patch.object(backfill, "leadership", not_leader), \
+                 patch.object(backfill, "run_probe_backfill", run):
+                status = await backfill._run_exclusive()
+            run.assert_not_awaited()
+            self.assertEqual(status["state"], "skipped")
+
+        asyncio.run(scenario())
+
+    def test_backfill_runs_when_leader(self):
+        run = AsyncMock(return_value={"state": "completed"})
+        with patch.object(backfill, "run_probe_backfill", run):
+            self.assertEqual(asyncio.run(backfill._run_exclusive()), {"state": "completed"})
+
 
 if __name__ == "__main__":
     unittest.main()

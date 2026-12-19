@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
 from media_manager.database import AsyncSessionLocal
-from media_manager.models import AppLogEvent, IntegrationConfig, RequestNotification, User
+from media_manager.models import AppLogEvent, IntegrationConfig, Request, RequestNotification, User
 from media_manager.web.api import integrations as im
 from media_manager.web.app import app
 from media_manager.web.services import request_notify, request_status
@@ -88,6 +88,7 @@ class TestRequestNotify(unittest.TestCase):
     async def _reset(self, seed):
         async with AsyncSessionLocal() as db:
             await db.execute(delete(RequestNotification))
+            await db.execute(delete(Request))
             await db.execute(delete(AppLogEvent).where(AppLogEvent.event_tag == TAG))
             await db.execute(delete(User).where(User.username.in_(USERS)))
             await db.execute(delete(IntegrationConfig).where(
@@ -106,6 +107,8 @@ class TestRequestNotify(unittest.TestCase):
     async def _add_events(self, *events):
         async with AsyncSessionLocal() as db:
             db.add_all(events)
+            await db.flush()
+            await db.run_sync(request_status.backfill_requests)  # the notifier reads the requests table
             await db.commit()
 
     async def _sweep(self, radarr=None, sonarr=None, send=True):
@@ -182,16 +185,16 @@ class TestRequestNotify(unittest.TestCase):
         self.assertEqual(result["emailed"], 1)
         self.assertIn("TV show", sender.await_args.args[2])
 
-    def test_opted_out_no_email_and_unknown_users_recorded_without_send(self):
+    def test_opted_out_and_no_email_users_recorded_without_send(self):
         self._baseline()
         asyncio.run(self._add_events(_ev("rn_bob", "Bob Film", tmdb_id=61),
                                      _ev("rn_carol", "Carol Film", tmdb_id=61),
-                                     _ev("rn_ghost", "Ghost Film", tmdb_id=61)))
+                                     _ev("rn_ghost", "Ghost Film", tmdb_id=61)))  # no user row: never reaches the table
         result, sender = asyncio.run(self._sweep(radarr=_radarr([{"id": 1, "tmdbId": 61, "hasFile": True}])))
-        self.assertEqual(result, {"checked": 3, "emailed": 0})
+        self.assertEqual(result, {"checked": 2, "emailed": 0})
         sender.assert_not_called()
         self.assertEqual(asyncio.run(self._rows()),
-                         {("rn_bob", "tmdb:61"): False, ("rn_carol", "tmdb:61"): False, ("rn_ghost", "tmdb:61"): False})
+                         {("rn_bob", "tmdb:61"): False, ("rn_carol", "tmdb:61"): False})
 
     def test_build_email_flattens_newlines(self):
         user = User(username="u", first_name=None)

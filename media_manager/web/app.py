@@ -13,8 +13,10 @@ from media_manager.logger import setup_logging
 from media_manager.web.api.inventory import router as inventory_router
 from media_manager.web.api.auth import router as auth_router
 from media_manager.web.api.admin_users import router as admin_users_router
+from media_manager.web.api.features import router as features_router
 from media_manager.web.api import integrations as integrations_module
 from media_manager.web.api.integrations import router as integrations_router
+from media_manager.web.api.requests import router as requests_router
 from media_manager.web.api.logs import router as logs_router
 from media_manager.web.api.watcher_heartbeat import router as watcher_heartbeat_router
 from media_manager.web.api.playback import router as playback_router
@@ -49,18 +51,32 @@ async def lifespan(app: FastAPI):
     from media_manager.web.services.playback_sync import playback_sync_scheduler
     from media_manager.web.services.transcode_scheduler import transcode_scheduler
     from media_manager.web.services.request_notify import request_notify_scheduler
-    sync_task = asyncio.create_task(weekly_metadata_sync_scheduler())
-    playback_sync_task = asyncio.create_task(playback_sync_scheduler())
-    transcode_task = asyncio.create_task(transcode_scheduler())
-    request_notify_task = asyncio.create_task(request_notify_scheduler())
+    from media_manager.web.services.log_retention import log_retention_scheduler
+    # Modules forced off by MM_DISABLED_FEATURES never start their loops (the env cannot
+    # change without a restart). Modules only switched off in the admin setting keep a
+    # loop that re-checks the flag on every tick, so toggling needs no restart.
+    from media_manager import features
+    forced_off = features.env_disabled()
+    if forced_off:
+        logger.info(f"Modules disabled by {features.ENV_VAR}: {', '.join(sorted(forced_off))}")
+    tasks = [
+        asyncio.create_task(weekly_metadata_sync_scheduler()),
+        asyncio.create_task(request_notify_scheduler()),
+        asyncio.create_task(log_retention_scheduler()),
+    ]
+    if "playback" not in forced_off:
+        tasks.append(asyncio.create_task(playback_sync_scheduler()))
+    # The housekeeping loop serves two modules: H.265 queue upkeep and download-stack alerts.
+    if not {"transcode", "downloads"} <= forced_off:
+        tasks.append(asyncio.create_task(transcode_scheduler()))
 
     yield
 
     # Cancel background sync on shutdown
-    sync_task.cancel()
-    playback_sync_task.cancel()
-    transcode_task.cancel()
-    request_notify_task.cancel()
+    for task in tasks:
+        task.cancel()
+    from media_manager.web.services import leader
+    await leader.release_all()
     await integrations_module.SHARED_HTTP_CLIENT.aclose()
     logger.info("Shutting down Media Manager Web Portal backend.")
 
@@ -87,7 +103,9 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.include_router(inventory_router)
 app.include_router(auth_router)
 app.include_router(admin_users_router)
+app.include_router(features_router)
 app.include_router(integrations_router)
+app.include_router(requests_router)
 app.include_router(logs_router)
 app.include_router(watcher_heartbeat_router)
 app.include_router(playback_router)
@@ -115,10 +133,22 @@ if os.path.exists(STATIC_DIR):
 async def get_version():
     return {"version": VERSION}
 
+@app.get("/manifest.webmanifest")
+async def serve_manifest():
+    # Served from the root (not /static) with the registered media type, so
+    # browsers accept it and its scope covers the whole app.
+    return FileResponse(
+        os.path.join(STATIC_DIR, "manifest.webmanifest"),
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "no-cache"},
+    )
+
 @app.get("/")
 @app.head("/")
 async def serve_index():
     index_file = os.path.join(STATIC_DIR, "index.html")
     if os.path.exists(index_file):
-        return FileResponse(index_file)
+        # no-cache = revalidate every time (cheap 304 via etag), so a deploy
+        # reaches phones that would otherwise reuse the old shell and CSS link.
+        return FileResponse(index_file, headers={"Cache-Control": "no-cache"})
     return {"message": "Media Manager API running. Frontend index.html not found."}

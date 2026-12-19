@@ -165,6 +165,7 @@ function formatPathMappings(mappings) {
 window.loadAdminPlaybackSources = async function() {
     const container = document.getElementById('admin-playback-sources-list');
     if (!container) return;
+    if (window.featureEnabled && !window.featureEnabled('playback')) return;
     try {
         const res = await fetch('/api/v1/playback/config');
         if (res.status === 401 || res.status === 403) {
@@ -471,7 +472,7 @@ function renderDirectoriesList(directories, container) {
                             ${pillHtml}
                             ${d.id === 'default' ? 
                               `<span class="badge badge-sd" style="font-size: 0.65rem; padding: 4px 8px; border-radius: 4px;">Config Default</span>` : 
-                              `<button class="btn btn-secondary btn-sm" onclick="removeMonitoredDirectory('${d.id}')" style="color: var(--danger); border-color: rgba(239, 68, 68, 0.2); background: rgba(239, 68, 68, 0.05); padding: 4px 10px; font-size: 0.72rem; font-weight: 600;">🗑️ Remove</button>`
+                              `<button class="btn btn-secondary btn-sm touch-44" onclick="removeMonitoredDirectory('${d.id}')" style="color: var(--danger); border-color: rgba(239, 68, 68, 0.2); background: rgba(239, 68, 68, 0.05); padding: 4px 10px; font-size: 0.72rem; font-weight: 600;">🗑️ Remove</button>`
                             }
                         </div>
                     </div>

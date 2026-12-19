@@ -5,6 +5,7 @@ import time
 
 from media_manager.database import AsyncSessionLocal
 from media_manager.web.services import transcode_jobs
+from media_manager.web.services.leader import leadership
 
 logger = logging.getLogger(__name__)
 
@@ -23,12 +24,19 @@ async def _maybe_auto_queue(db) -> None:
     await transcode_jobs.enqueue_new(db)
 
 
-async def run_transcode_housekeeping() -> None:
+async def run_transcode_housekeeping(transcode: bool = True, alerts: bool = True) -> None:
+    """`transcode` = H.265 queue upkeep (feature "transcode"); `alerts` = download-stack health alerts (feature "downloads")."""
     from media_manager.web.services import integration_health, transcode_notify
     async with AsyncSessionLocal() as db:
-        await transcode_jobs.sweep_expired_leases(db)
-        for task in (transcode_notify.purge_expired_backups, transcode_notify.run_notifications,
-                     integration_health.run_health_checks, _maybe_auto_queue):
+        tasks = []
+        if transcode:
+            await transcode_jobs.sweep_expired_leases(db)
+            tasks += [transcode_notify.purge_expired_backups, transcode_notify.run_notifications]
+        if alerts:
+            tasks.append(integration_health.run_health_checks)
+        if transcode:
+            tasks.append(_maybe_auto_queue)
+        for task in tasks:
             try:
                 await task(db)
             except Exception as e:  # one failing task must not stop the others
@@ -40,6 +48,12 @@ async def transcode_scheduler():
     while True:
         await asyncio.sleep(SWEEP_INTERVAL_SECONDS)
         try:
-            await run_transcode_housekeeping()
+            async with leadership("housekeeping") as is_leader:
+                if not is_leader:
+                    continue
+                from media_manager import features
+                eff = await features.effective(fresh=True)
+                if eff["transcode"] or eff["downloads"]:
+                    await run_transcode_housekeeping(transcode=eff["transcode"], alerts=eff["downloads"])
         except Exception as e:
             logger.error(f"[TRANSCODE] Housekeeping failed: {e}", exc_info=True)

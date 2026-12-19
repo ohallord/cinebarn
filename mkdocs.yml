@@ -1,0 +1,89 @@
+site_name: Media Manager
+site_description: Self-hosted media library manager for Radarr, Sonarr, Plex, Jellyfin and Emby. Duplicate ranking, a verified file mover, requests, and GPU H.265 migration.
+site_url: https://ohallord.github.io/media-manager/
+repo_url: https://github.com/ohallord/media-manager
+repo_name: media-manager
+edit_uri: edit/main/docs/
+copyright: MIT licensed. Media Manager does not host or index content.
+
+theme:
+  name: material
+  custom_dir: docs/overrides
+  logo: assets/logo.svg
+  favicon: assets/icon-192.png
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: brown
+      accent: amber
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: brown
+      accent: amber
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.instant
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+      # GitHub-style anchors, so links written for GitHub also work on the site.
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/ohallord/media-manager
+      name: Media Manager on GitHub
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Quick start: getting-started.md
+      - Installation: INSTALL.md
+      - Configuration: configuration.md
+  - User guide:
+      - Overview: user-guide/index.md
+      - Library and search: user-guide/library-and-search.md
+      - Requests and discovery: user-guide/requests-and-discovery.md
+      - Comparison with alternatives: user-guide/comparison.md
+  - Admin guide:
+      - Overview: admin-guide/index.md
+      - Connecting services: admin-guide/connecting-services.md
+      - Verified file mover: admin-guide/file-mover.md
+      - Duplicates and cleanup: admin-guide/duplicates-and-cleanup.md
+      - H.265 migration: admin-guide/h265-migration.md
+      - Users and security: admin-guide/users-and-security.md
+      - NVIDIA driver mismatch: runbooks/nvidia-driver-mismatch.md
+  - Reference:
+      - Features: FEATURES.md
+      - System design: SYSTEM_DESIGN.md
+      - Threat model: THREAT_MODEL.md
+  - FAQ: faq.md

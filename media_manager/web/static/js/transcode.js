@@ -140,7 +140,7 @@ function renderTranscodeReport(report) {
             <div><div class="muted" style="font-size: 0.8rem;">Estimated encode time</div><div style="font-size: 1.4rem; font-weight: 700;">${(t.estimated_encode_hours / 24).toFixed(1)} days</div></div>
         </div>
         <p class="muted" style="font-size: 0.8rem;">Estimates are heuristic until real encodes calibrate them. Generated ${escapeHtml(new Date(report.generated_at + 'Z').toLocaleString())}.
-            <a href="#" id="transcode-refresh-report">Refresh</a></p>
+            <a href="#" id="transcode-refresh-report" class="touch-44">Refresh</a></p>
         <h4>Will convert</h4>
         ${transcodeTable(['Type', 'Resolution', 'Codec', 'Files', 'Size', 'Est. saved'], buckets)}
         <h4 class="mt-3">Skipped</h4>
@@ -189,6 +189,8 @@ function renderTranscodeQueue(status, jobs) {
     const workerLine = w
         ? `${w.online ? '🟢' : '🔴'} Worker <strong>${escapeHtml(w.worker_id || '?')}</strong> v${escapeHtml(w.version || '?')}
            - last seen ${w.seconds_since_beat}s ago${w.version_matches ? '' : ` <span style="color: var(--warning, #f59e0b);">(server is v${escapeHtml(status.server_version)})</span>`}${
+           w.detail && w.detail.encoder_profile ? `<br><span class="muted">Encoder: ${escapeHtml(w.detail.encoder_profile)} (${escapeHtml(w.detail.encoder || '?')})</span>` : ''}${
+           w.online && w.detail && w.detail.encoder_error ? `<br><span style="color: var(--danger, #ef4444);">⚠ No usable encoder: ${escapeHtml(w.detail.encoder_error)} - not claiming jobs</span>` : ''}${
            w.online && w.detail && w.detail.gpu_error ? `<br><span style="color: var(--danger, #ef4444);">⚠ GPU unavailable: ${escapeHtml(w.detail.gpu_error)}
            - waiting${w.detail.auto_reboot ? '; host reboots at 03:30 if it is a driver mismatch' : ' (reboot needed?)'}</span>` : ''}`
         : '⚪ No transcode worker has checked in yet.';
