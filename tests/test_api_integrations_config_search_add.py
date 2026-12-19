@@ -356,6 +356,43 @@ class TestSearchMediaLocalAndRemote(_BaseIntegrationsTest):
         titles = [r["title"] for r in data["results"]]
         self.assertIn("New Movie", titles)
 
+    def test_search_keeps_franchise_entries_and_drops_owned_by_id(self):
+        item = self._item(title="Dune")
+        radarr_cfg = _fake_config("radarr")
+        fake_db, _ = _make_routing_db(configs_by_service={"radarr": radarr_cfg}, media_items=[item])
+        app.dependency_overrides[get_async_db] = fake_db
+        with patch("media_manager.web.api.integrations.RadarrClient") as MockClient:
+            instance = MockClient.return_value
+            instance.search_movies = AsyncMock(return_value=[
+                {"title": "Dune", "tmdbId": 100, "year": 2021},
+                {"title": "Dune: Part Two", "tmdbId": 200, "year": 2024},
+                {"title": "Dune", "tmdbId": 300, "year": 1984},
+            ])
+            instance.get_movies = AsyncMock(return_value=[{"title": "Dune", "tmdbId": 100}])
+            response = self.client.get("/api/v1/integrations/search", params={"term": "Dune"})
+        self.assertEqual(response.status_code, 200)
+        results = response.json()["results"]
+        local = [r for r in results if r["in_local_library"]]
+        remote = [r for r in results if not r["in_local_library"]]
+        self.assertEqual(len(local), 1)
+        self.assertEqual(sorted(r["media_data"]["tmdbId"] for r in remote), [200, 300])
+
+    def test_search_title_fallback_is_exact_not_substring(self):
+        item = self._item(title="The Dune")
+        radarr_cfg = _fake_config("radarr")
+        fake_db, _ = _make_routing_db(configs_by_service={"radarr": radarr_cfg}, media_items=[item])
+        app.dependency_overrides[get_async_db] = fake_db
+        with patch("media_manager.web.api.integrations.RadarrClient") as MockClient:
+            instance = MockClient.return_value
+            instance.search_movies = AsyncMock(return_value=[
+                {"title": "The Dune!", "tmdbId": 1},
+                {"title": "The Dune Part Two", "tmdbId": 2},
+            ])
+            instance.get_movies = AsyncMock(return_value=[])
+            response = self.client.get("/api/v1/integrations/search", params={"term": "Dune"})
+        remote = [r for r in response.json()["results"] if not r["in_local_library"]]
+        self.assertEqual([r["media_data"]["tmdbId"] for r in remote], [2])
+
     def test_search_returns_json_when_remote_lookup_times_out(self):
         radarr_cfg = _fake_config("radarr")
         fake_db, _ = _make_routing_db(configs_by_service={"radarr": radarr_cfg}, media_items=[])

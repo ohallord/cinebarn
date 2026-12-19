@@ -140,7 +140,7 @@ function renderTranscodeReport(report) {
             <div><div class="muted" style="font-size: 0.8rem;">Estimated encode time</div><div style="font-size: 1.4rem; font-weight: 700;">${(t.estimated_encode_hours / 24).toFixed(1)} days</div></div>
         </div>
         <p class="muted" style="font-size: 0.8rem;">Estimates are heuristic until real encodes calibrate them. Generated ${escapeHtml(new Date(report.generated_at + 'Z').toLocaleString())}.
-            <a href="#" id="transcode-refresh-report">Refresh</a></p>
+            <a href="#" id="transcode-refresh-report" class="touch-44">Refresh</a></p>
         <h4>Will convert</h4>
         ${transcodeTable(['Type', 'Resolution', 'Codec', 'Files', 'Size', 'Est. saved'], buckets)}
         <h4 class="mt-3">Skipped</h4>

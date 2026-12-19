@@ -142,3 +142,60 @@ class TestApiInventory(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestInventorySort(unittest.TestCase):
+    PREFIX = "_InvSort_Test_"
+
+    def setUp(self):
+        from media_manager.web.api.auth import get_current_user
+        app.dependency_overrides[get_current_user] = lambda: {"username": "admin", "role": "admin"}
+        self.client = TestClient(app)
+        asyncio.run(self._cleanup())
+        asyncio.run(self._seed())
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+        asyncio.run(self._cleanup())
+
+    async def _cleanup(self):
+        async with AsyncSessionLocal() as db:
+            await db.execute(delete(MediaItem).where(MediaItem.title.like(f"{self.PREFIX}%")))
+            await db.commit()
+
+    async def _seed(self):
+        rows = [("A", 3, 10, datetime(2024, 1, 1)), ("B", 1, 90, datetime(2026, 1, 1)), ("C", 2, 50, datetime(2025, 1, 1))]
+        async with AsyncSessionLocal() as db:
+            for name, size, score, created in rows:
+                db.add(MediaItem(
+                    path=f"/media/Movies/{self.PREFIX}{name}.mkv", storage_volume="/media/Movies",
+                    title=f"{self.PREFIX}{name}", media_type="movie", resolution="1080p",
+                    height=1080, width=1920, video_codec="h264", audio_codec="AAC", audio_channels=2,
+                    bitrate=1, size_bytes=size * 1_000_000, quality_score=score, file_created_at=created,
+                ))
+            await db.commit()
+
+    def _titles(self, sort=None):
+        params = {"q": self.PREFIX, "media_type": "movie"}
+        if sort:
+            params["sort"] = sort
+        res = self.client.get("/api/v1/inventory/items", params=params)
+        self.assertEqual(res.status_code, 200, res.text)
+        return [i["title"][-1] for i in res.json()["items"]]
+
+    def test_default_sort_is_title(self):
+        self.assertEqual(self._titles(), ["A", "B", "C"])
+        self.assertEqual(self._titles("title"), ["A", "B", "C"])
+
+    def test_sort_added_newest_first(self):
+        self.assertEqual(self._titles("added"), ["B", "C", "A"])
+
+    def test_sort_size_largest_first(self):
+        self.assertEqual(self._titles("size"), ["A", "C", "B"])
+
+    def test_sort_quality_best_first(self):
+        self.assertEqual(self._titles("quality"), ["B", "C", "A"])
+
+    def test_unknown_sort_rejected(self):
+        res = self.client.get("/api/v1/inventory/items", params={"sort": "bogus"})
+        self.assertEqual(res.status_code, 422)

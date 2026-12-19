@@ -323,7 +323,7 @@ function renderDashboard(queueData, historyData, syncthingData, syncthingHistory
                         <h3 style="font-size: 1rem; font-weight: 600; margin: 0;">📜 Download History</h3>
                         <span style="font-size: 0.7rem; color: var(--text-secondary);">Last Refreshed: ${new Date().toLocaleTimeString()}</span>
                     </div>
-                    <button onclick="window.loadDownloads()" onmouseover="this.style.background='rgba(255,255,255,0.1)'" onmouseout="this.style.background='transparent'" style="padding: 4px 8px; font-size: 0.7rem; display: flex; align-items: center; gap: 4px; border-radius: 4px; border: 1px solid var(--border-color); background: transparent; cursor: pointer; color: var(--text-primary); transition: all 0.2s; outline: none;">
+                    <button class="touch-44" onclick="window.loadDownloads()" onmouseover="this.style.background='rgba(255,255,255,0.1)'" onmouseout="this.style.background='transparent'" style="padding: 4px 8px; font-size: 0.7rem; display: flex; align-items: center; gap: 4px; border-radius: 4px; border: 1px solid var(--border-color); background: transparent; cursor: pointer; color: var(--text-primary); transition: all 0.2s; outline: none;">
                         🔄 Refresh
                     </button>
                 </div>
