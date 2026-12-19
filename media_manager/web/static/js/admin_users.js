@@ -131,7 +131,7 @@ function renderAdminUsers(users, container) {
                             ) : ''}
                             ${isCallerAdmin ? `<button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}" onclick="adminResetPassword(this.dataset.id, this.dataset.username)" style="font-size: 0.78rem; min-width: 120px; justify-content: center;">🔑 Reset Password</button>` : ''}
                             <button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" onclick="editUser(this.dataset.id)" style="font-size: 0.78rem; min-width: 120px; justify-content: center;">✏️ Edit</button>
-                            <button class="btn btn-danger btn-sm" data-id="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}" onclick="deleteUser(this.dataset.id, this.dataset.username)" style="font-size: 0.78rem; min-width: 120px; justify-content: center;">🗑️ Delete</button>
+                            <details class="user-overflow"><summary class="btn btn-secondary btn-sm touch-44" aria-label="More actions for ${escapeHtml(u.username)}">⋯</summary><div class="user-overflow-menu" role="menu"><button type="button" role="menuitem" class="user-overflow-danger" data-id="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}" onclick="this.closest('details').open=false; deleteUser(this.dataset.id, this.dataset.username)">Delete user…</button></div></details>
                         </div>
                     </div>
                 `;
@@ -512,3 +512,10 @@ window.deleteUser = function(userId, username) {
     };
 };
 
+
+// Close any open card overflow menu when tapping elsewhere.
+document.addEventListener('click', (e) => {
+    document.querySelectorAll('details.user-overflow[open]').forEach(d => {
+        if (!d.contains(e.target)) d.open = false;
+    });
+});

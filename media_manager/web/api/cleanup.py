@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from media_manager.database import get_async_db
 from media_manager.models import CleanupSettings, MediaItem, User
-from media_manager.quality import volume_is_healthy
+from media_manager.quality import item_volume_is_healthy, resolve_volume
 from media_manager.web.api.auth import get_admin_user, get_current_active_user
 from media_manager.web.services.cleanup_suggestions import compute_suggestions, get_or_create_settings
 
@@ -125,9 +125,9 @@ async def delete_cleanup_selection(
     if not items_to_delete:
         return {"status": "success", "deleted_count": 0, "freed_bytes": 0, "deleted_files": []}
 
-    blocked = [item for item in items_to_delete if not volume_is_healthy(item.storage_volume)]
+    blocked = [item for item in items_to_delete if not item_volume_is_healthy(item)]
     if blocked:
-        vols = sorted({item.storage_volume for item in blocked if item.storage_volume})
+        vols = sorted({resolve_volume(item.path) for item in blocked})
         raise HTTPException(
             status_code=409,
             detail=f"Refusing delete: storage volume(s) look unmounted or empty: {vols}",

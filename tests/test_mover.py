@@ -15,7 +15,7 @@ GOOD_METADATA = {
 }
 
 
-class TestMoveIfBetter(unittest.TestCase):
+class _MoverTestBase(unittest.TestCase):
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
         self.dest_dir = os.path.join(self.tmpdir.name, "dest")
@@ -43,11 +43,11 @@ class TestMoveIfBetter(unittest.TestCase):
             f.write(b"0" * size)
         return src
 
-    def _seed_existing(self, title, score, media_type="movie", season=None, episode=None):
+    def _seed_existing(self, title, score, media_type="movie", season=None, episode=None, path=None):
         session = SyncSessionLocal()
         try:
             item = MediaItem(
-                path=f"/tmp/_mover_seed_/{title}.mkv", storage_volume="/tmp",
+                path=path or f"/tmp/_mover_seed_/{title}.mkv", storage_volume="/tmp",
                 title=title, media_type=media_type, season=season, episode=episode,
                 resolution="720p", height=720, width=1280,
                 video_codec="h264", audio_codec="AAC", audio_channels=2,
@@ -60,6 +60,7 @@ class TestMoveIfBetter(unittest.TestCase):
         finally:
             session.close()
 
+class TestMoveIfBetter(_MoverTestBase):
     def test_source_missing_returns_false(self):
         result = move_if_better("/tmp/_mover_test_/does_not_exist.mkv", self.dest_dir)
         self.assertFalse(result)
@@ -141,6 +142,76 @@ class TestMoveIfBetter(unittest.TestCase):
             f.write(b"0" * 1000)
         result = move_if_better(src, os.path.join(self.tmpdir.name, "tvshows_dest"), media_type=None)
         self.assertTrue(result)
+
+
+class TestMoveIfBetterTvSeries(_MoverTestBase):
+    """TV files are matched on series + season/episode and land in the show's
+    season folder (regression: loose root copies next to Show/Season N/)."""
+
+    LOOSE = "MoverTestShow - 3x01 - My Bad WEBRip-1080p.mkv"
+
+    def _organized_seed(self, score):
+        path = os.path.join(self.dest_dir, "MoverTestShow", "Season 3", "3x01 - My Bad.mkv")
+        # MediaItem.title for season-folder files is the EPISODE title.
+        self._seed_existing("My Bad", score, media_type="tv", season=3, episode=1, path=path)
+        return path
+
+    @patch("media_manager.mover.process_file")
+    @patch("media_manager.mover.get_video_metadata", return_value=GOOD_METADATA)
+    def test_existing_organized_copy_matched_by_series_not_episode_title(self, mock_meta, mock_process_file):
+        self._organized_seed(score=999999)
+        src = self._make_src(self.LOOSE)
+        self.assertFalse(move_if_better(src, self.dest_dir, media_type="tv"))
+        self.assertFalse(os.path.exists(os.path.join(self.dest_dir, self.LOOSE)))
+        mock_process_file.assert_not_called()
+
+    @patch("media_manager.mover.process_file")
+    @patch("media_manager.mover.get_video_metadata", return_value=GOOD_METADATA)
+    def test_better_copy_goes_into_existing_season_folder(self, mock_meta, mock_process_file):
+        seed = self._organized_seed(score=1)
+        src = self._make_src(self.LOOSE)
+        self.assertTrue(move_if_better(src, self.dest_dir, media_type="tv"))
+        expected = os.path.join(os.path.dirname(seed), self.LOOSE)
+        self.assertTrue(os.path.exists(expected))
+        self.assertFalse(os.path.exists(os.path.join(self.dest_dir, self.LOOSE)))
+        mock_process_file.assert_called_once_with(expected)
+
+    @patch("media_manager.mover.process_file")
+    @patch("media_manager.mover.get_video_metadata", return_value=GOOD_METADATA)
+    def test_same_season_sibling_folder_reused(self, mock_meta, mock_process_file):
+        sibling = os.path.join(self.dest_dir, "MoverTestShow", "Season 03", "3x02 - Other.mkv")
+        self._seed_existing("Other", 1, media_type="tv", season=3, episode=2, path=sibling)
+        src = self._make_src(self.LOOSE)
+        self.assertTrue(move_if_better(src, self.dest_dir, media_type="tv"))
+        self.assertTrue(os.path.exists(os.path.join(os.path.dirname(sibling), self.LOOSE)))
+
+    @patch("media_manager.mover.process_file")
+    @patch("media_manager.mover.get_video_metadata", return_value=GOOD_METADATA)
+    def test_new_series_creates_show_and_season_folders(self, mock_meta, mock_process_file):
+        src = self._make_src("MoverTestNewShow.S02E05.1080p.WEB-DL.mkv")
+        self.assertTrue(move_if_better(src, self.dest_dir, media_type="tv"))
+        expected = os.path.join(self.dest_dir, "MoverTestNewShow", "Season 2", os.path.basename(src))
+        self.assertTrue(os.path.exists(expected))
+
+    @patch("media_manager.mover.process_file")
+    @patch("media_manager.mover.get_video_metadata", return_value=GOOD_METADATA)
+    def test_existing_show_dir_on_disk_reused_case_insensitively(self, mock_meta, mock_process_file):
+        os.makedirs(os.path.join(self.dest_dir, "movertest disk show"))
+        src = self._make_src("MoverTest.Disk.Show.S01E02.1080p.mkv")
+        self.assertTrue(move_if_better(src, self.dest_dir, media_type="tv"))
+        expected = os.path.join(self.dest_dir, "movertest disk show", "Season 1", os.path.basename(src))
+        self.assertTrue(os.path.exists(expected))
+
+    @patch("media_manager.mover.process_file")
+    @patch("media_manager.mover.get_video_metadata", return_value=GOOD_METADATA)
+    def test_old_copy_is_never_deleted(self, mock_meta, mock_process_file):
+        seed = self._organized_seed(score=1)
+        os.makedirs(os.path.dirname(seed), exist_ok=True)
+        with open(seed, "wb") as f:
+            f.write(b"1")
+        src = self._make_src(self.LOOSE)
+        self.assertTrue(move_if_better(src, self.dest_dir, media_type="tv"))
+        self.assertTrue(os.path.exists(seed))
 
 
 if __name__ == "__main__":

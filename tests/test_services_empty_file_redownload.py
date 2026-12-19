@@ -367,7 +367,7 @@ class TestRunRedownload(unittest.TestCase):
         async def run(item_state):
             async with AsyncSessionLocal() as db:
                 item = (await db.execute(select(MediaItem).where(MediaItem.id == self.ids["m"]))).scalar_one()
-                with patch.object(svc, "volume_is_healthy", return_value=item_state == "healthy"):
+                with patch.object(svc, "item_volume_is_healthy", return_value=item_state == "healthy"):
                     return await svc._remove_placeholder(db, item)
 
         self.assertFalse(asyncio.run(run("unhealthy")))
