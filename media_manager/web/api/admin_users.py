@@ -7,7 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from media_manager.database import get_async_db
 from media_manager.models import User
+from media_manager import permissions as perm
 from media_manager.web.api.auth import get_admin_user, get_current_active_user, revoke_sessions
+from media_manager.web.services import request_policy
 from media_manager.web.services.auth import hash_password
 
 router = APIRouter(prefix="/api/v1/admin/users", tags=["admin-users"])
@@ -71,7 +73,10 @@ async def list_users(current_user: User = Depends(get_current_active_user), db: 
                 "is_active": u.is_active,
                 "created_at": u.created_at.isoformat() + "Z" if u.created_at else None,
                 "last_login_at": u.last_login_at.isoformat() + "Z" if u.last_login_at else None,
-                "must_change_password": u.must_change_password
+                "must_change_password": u.must_change_password,
+                "permissions": perm.effective_permissions(u),
+                "quota_movie": u.quota_movie,
+                "quota_tv": u.quota_tv,
             }
             for u in users
         ]
@@ -106,6 +111,8 @@ async def create_user(
     if existing:
         raise HTTPException(status_code=400, detail="Username already exists")
 
+    new_role = req.role if req.role in ["admin", "user"] else "user"
+    policy = await request_policy.get_policy(db)
     new_user = User(
         username=req.username.strip(),
         password_hash=hash_password(req.password),
@@ -113,7 +120,8 @@ async def create_user(
         last_name=req.last_name.strip(),
         email=email_clean,
         phone=phone_clean,
-        role=req.role if req.role in ["admin", "user"] else "user",
+        role=new_role,
+        permissions=perm.ALL if new_role == "admin" else policy["default_permissions"],
         two_factor_method=method,
         two_factor_enabled=(method != "none"),
         is_active=True,
@@ -154,6 +162,8 @@ async def update_user_role(
         )
 
     user.role = req.role if req.role in ["admin", "user"] else "user"
+    if user.role == "admin":
+        user.permissions = perm.ALL
     await db.commit()
     return {"message": "User role updated successfully"}
 
@@ -180,6 +190,131 @@ async def admin_reset_user_password(
     revoke_sessions(user)
     await db.commit()
     return {"message": f"Password for user '{user.username}' reset successfully"}
+
+# ---- Permissions, quotas and request policy ---------------------------------
+
+class UpdateUserPermissionsRequest(BaseModel):
+    permissions: Optional[int] = None
+    # Explicit null clears the override (falls back to the global limit); 0 = unlimited.
+    quota_movie: Optional[int] = None
+    quota_tv: Optional[int] = None
+
+
+class UpdateRequestPolicyRequest(BaseModel):
+    default_permissions: Optional[int] = None
+    quota_movie_limit: Optional[int] = None
+    quota_tv_limit: Optional[int] = None
+    quota_days: Optional[int] = None
+
+
+def _can_manage_users(actor) -> bool:
+    return actor.role == "admin" or perm.has_permission(actor, perm.MANAGE_USERS)
+
+
+def _permissions_view(u: User) -> dict:
+    return {
+        "id": u.id, "username": u.username, "role": u.role,
+        "permissions": perm.effective_permissions(u),
+        "names": perm.describe(perm.effective_permissions(u)),
+        "quota_movie": u.quota_movie, "quota_tv": u.quota_tv,
+    }
+
+
+@router.get("/request-policy")
+async def get_request_policy(
+    actor: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    if not _can_manage_users(actor):
+        raise HTTPException(status_code=403, detail="Not authorized")
+    return await request_policy.get_policy(db)
+
+
+@router.put("/request-policy")
+async def update_request_policy(
+    req: UpdateRequestPolicyRequest,
+    admin: User = Depends(get_admin_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """Default permissions for new users and the global request quotas. Admin only."""
+    updates = {k: v for k, v in req.model_dump().items() if v is not None}
+    if "default_permissions" in updates:
+        bits = updates["default_permissions"]
+        if bits < 0 or bits & ~perm.ALL:
+            raise HTTPException(status_code=400, detail="Unknown permission bits.")
+        if bits & perm.ADMIN:
+            raise HTTPException(status_code=400, detail="New users cannot default to admin.")
+    for key in ("quota_movie_limit", "quota_tv_limit", "quota_days"):
+        if key in updates and updates[key] < 0:
+            raise HTTPException(status_code=400, detail=f"{key} cannot be negative.")
+    return await request_policy.save_policy(db, updates)
+
+
+@router.get("/{user_id}/permissions")
+async def get_user_permissions(
+    user_id: str,
+    actor: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    if actor.id != user_id and not _can_manage_users(actor):
+        raise HTTPException(status_code=403, detail="Not authorized")
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return _permissions_view(user)
+
+
+@router.put("/{user_id}/permissions")
+async def update_user_permissions(
+    user_id: str,
+    req: UpdateUserPermissionsRequest,
+    actor: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_async_db),
+):
+    """
+    Change a user's permission bits and/or quota overrides.
+    Rules: admin, or MANAGE_USERS acting on a non-admin; never your own account;
+    you can only grant or revoke bits you hold yourself; ADMIN and MANAGE_USERS
+    can only be granted or revoked by an admin; granting ADMIN also sets role=admin.
+    """
+    if not _can_manage_users(actor):
+        raise HTTPException(status_code=403, detail="Not authorized to change permissions")
+    if actor.id == user_id:
+        raise HTTPException(status_code=403, detail="You cannot change your own permissions")
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    actor_is_admin = actor.role == "admin"
+    if user.role == "admin" and not actor_is_admin:
+        raise HTTPException(status_code=403, detail="Only an admin can change an admin account")
+
+    fields = req.model_fields_set
+    if "permissions" in fields and req.permissions is not None:
+        new_bits = req.permissions
+        if new_bits < 0 or new_bits & ~perm.ALL:
+            raise HTTPException(status_code=400, detail="Unknown permission bits.")
+        if user.role == "admin":
+            raise HTTPException(status_code=400, detail="Admin accounts always have every permission.")
+        old_bits = perm.effective_permissions(user)
+        changed = old_bits ^ new_bits
+        if not actor_is_admin:
+            if changed & (perm.ADMIN | perm.MANAGE_USERS):
+                raise HTTPException(status_code=403, detail="Only an admin can grant or revoke ADMIN or MANAGE_USERS")
+            if changed & ~perm.effective_permissions(actor):
+                raise HTTPException(status_code=403, detail="You cannot grant or revoke a permission you do not have")
+        if new_bits & perm.ADMIN:
+            user.role = "admin"
+            user.permissions = perm.ALL
+        else:
+            user.permissions = new_bits
+    for attr in ("quota_movie", "quota_tv"):
+        if attr in fields:
+            value = getattr(req, attr)
+            if value is not None and value < 0:
+                raise HTTPException(status_code=400, detail=f"{attr} cannot be negative.")
+            setattr(user, attr, value)
+    await db.commit()
+    return _permissions_view(user)
 
 @router.put("/{user_id}")
 async def update_user(
@@ -239,6 +374,8 @@ async def update_user(
             )
         if req.role in ["admin", "user"]:
             user.role = req.role
+            if user.role == "admin":
+                user.permissions = perm.ALL
 
     await db.commit()
     return {"message": "User information updated successfully"}

@@ -1,6 +1,7 @@
 import logging
 from typing import List, Optional
 
+from media_manager.features import require_feature
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +17,7 @@ router = APIRouter(
     prefix="/api/v1/redownload",
     tags=["redownload"],
     # Admin-only: cleanup/migration expose library paths and destructive actions.
-    dependencies=[Depends(get_admin_user)],
+    dependencies=[Depends(get_admin_user), Depends(require_feature("cleanup"))],
 )
 
 

@@ -43,7 +43,7 @@ fi
 
 cat > "$SERVICE_FILE" <<UNIT
 [Unit]
-Description=Media Manager H.265 transcode worker (NVENC)
+Description=Reelhouse H.265 transcode worker (NVENC)
 After=network-online.target remote-fs.target
 Wants=network-online.target
 

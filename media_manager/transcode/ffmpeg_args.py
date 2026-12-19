@@ -2,6 +2,7 @@
 from typing import Any, Dict, List, Optional, Tuple
 
 from media_manager.metadata import main_video_stream
+from media_manager.transcode import encoders as enc
 
 # MP4 text subtitles can't be stored in Matroska as-is; SRT keeps the text.
 TEXT_SUBS_NEEDING_SRT = {"mov_text", "tx3g"}
@@ -45,6 +46,8 @@ def stream_plan(probe: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _video_filter(plan: Dict[str, Any], hw_frames: bool, encoder: str) -> str:
+    if encoder in ("hevc_qsv", "hevc_vaapi"):
+        return enc.profile_for(encoder).video_filter(plan, hw_frames)
     ten_bit = plan.get("ten_bit", True)
     width = plan.get("scale_width")
     if hw_frames:
@@ -68,6 +71,8 @@ def _video_filter(plan: Dict[str, Any], hw_frames: bool, encoder: str) -> str:
 
 
 def _encoder_args(plan: Dict[str, Any], encoder: str) -> List[str]:
+    if encoder in ("hevc_qsv", "hevc_vaapi"):
+        return enc.profile_for(encoder).encoder_args(plan)
     profile = "main10" if plan.get("ten_bit", True) else "main"
     if encoder == "libx265":  # CPU fallback / CI end-to-end tests (no NVENC there)
         return ["-c:v", "libx265", "-preset", "medium", "-crf", str(plan["cq"]),
@@ -88,22 +93,28 @@ def _encoder_args(plan: Dict[str, Any], encoder: str) -> List[str]:
 def build_encode_args(probe: Dict[str, Any], plan: Dict[str, Any], src: str, dst: str,
                       encoder: str = "hevc_nvenc", ffmpeg: str = "ffmpeg",
                       start: Optional[float] = None, duration: Optional[float] = None,
-                      force_sw_decode: bool = False) -> List[str]:
+                      force_sw_decode: bool = False, vaapi_device: str = enc.DEFAULT_VAAPI_DEVICE,
+                      threads: Optional[int] = None) -> List[str]:
     """
     Full ffmpeg command: video re-encoded to HEVC, every audio/subtitle/
     attachment stream, chapter and tag copied untouched into Matroska.
+    `encoder` is the ffmpeg codec: hevc_nvenc (default, unchanged), hevc_qsv,
+    hevc_vaapi (on `vaapi_device`) or libx265; see transcode/encoders.py.
     start/duration cut a sample (for the pre-encode savings check).
     """
     streams = stream_plan(probe)
     if not streams["video"]:
         raise ValueError("No video stream to transcode")
-    hw_frames = plan.get("decode") == "cuda" and encoder == "hevc_nvenc" and not force_sw_decode
+    hw_encoder = encoder in ("hevc_nvenc", "hevc_qsv", "hevc_vaapi")
+    hw_frames = plan.get("decode") == "cuda" and hw_encoder and not force_sw_decode
     container = (probe.get("format") or {}).get("format_name") or ""
 
     args = [ffmpeg, "-hide_banner", "-nostdin", "-y", "-v", "error", "-nostats", "-progress", "pipe:1"]
     if "avi" in container:
         args += ["-fflags", "+genpts"]  # AVI has no reliable timestamps
-    if hw_frames:
+    if encoder in ("hevc_qsv", "hevc_vaapi"):
+        args += enc.profile_for(encoder).input_args(hw_frames, vaapi_device)
+    elif hw_frames:
         args += ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]
     if start is not None:
         args += ["-ss", f"{start:.3f}"]
@@ -129,6 +140,8 @@ def build_encode_args(probe: Dict[str, Any], plan: Dict[str, Any], src: str, dst
 
     args += ["-vf", _video_filter(plan, hw_frames, encoder)]
     args += _encoder_args(plan, encoder)
+    if threads and encoder == "libx265":  # CPU cap; only passed when software was chosen explicitly
+        args += ["-threads", str(int(threads))]
     for tag in STALE_STAT_TAGS:
         args += ["-metadata:s:v:0", f"{tag}="]
     args += ["-fps_mode", "passthrough", "-max_muxing_queue_size", "4096", "-f", "matroska", dst]

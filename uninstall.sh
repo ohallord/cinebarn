@@ -6,7 +6,7 @@ set -e
 SERVICE_NAME="media-manager-watcher"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 
-echo "Uninstalling Media Manager Watcher..."
+echo "Uninstalling Reelhouse Watcher..."
 
 if [ -f "${SERVICE_FILE}" ]; then
     echo "Stopping ${SERVICE_NAME}..."

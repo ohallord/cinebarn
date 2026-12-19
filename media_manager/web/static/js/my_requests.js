@@ -46,13 +46,19 @@ window.loadMyRequests = async function() {
 };
 
 function myRequestStatusBadge(status) {
+    if (status === 'pending') {
+        return '<span class="badge badge-status-pending">⏳ Pending approval</span>';
+    }
+    if (status === 'declined') {
+        return '<span class="badge badge-status-declined">⛔ Declined</span>';
+    }
     if (status === 'available') {
-        return '<span class="badge badge-4k" style="background-color: var(--success);">🟢 Available</span>';
+        return '<span class="badge badge-status-available">🟢 Available</span>';
     }
     if (status === 'downloading') {
-        return '<span class="badge" style="background-color: var(--accent-color); color: #fff;">⬇️ Downloading</span>';
+        return '<span class="badge badge-status-approved">⬇️ Downloading</span>';
     }
-    return '<span class="badge" style="background-color: var(--text-secondary); color: #fff;">🔍 Requested</span>';
+    return '<span class="badge badge-status-approved">🔍 Requested</span>';
 }
 
 function renderMyRequests(data) {
@@ -73,12 +79,14 @@ function renderMyRequests(data) {
         const dateObj = new Date(r.requested_at);
         const formattedDate = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
         const detailOnclick = r.tmdb_id ? `onclick="window.showMediaDetailModal({tmdb_id: ${r.tmdb_id}, type: '${r.media_type}'})"` : '';
+        const reason = r.status === 'declined' && r.decline_reason ? `<div class="poster-tile-meta">Reason: ${escapeHtml(r.decline_reason)}</div>` : '';
         const progress = r.status === 'downloading' && r.queue_progress != null ? ` · ${r.queue_progress}%` : '';
         return `
             <article class="poster-tile my-request-card">
                 ${r.poster_url ? `<img class="poster-tile-img" src="${r.poster_url}" alt="" loading="lazy" decoding="async" ${detailOnclick} onerror="this.style.display='none'">` : '<div class="poster-tile-img"></div>'}
                 <div class="poster-tile-title" ${detailOnclick}>${escapeHtml(r.title)}</div>
                 <div class="poster-tile-meta">Requested ${formattedDate}${progress}</div>
+                ${reason}
                 <div class="poster-tile-action">${myRequestStatusBadge(r.status)}</div>
             </article>
         `;

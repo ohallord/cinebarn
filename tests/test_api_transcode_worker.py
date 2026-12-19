@@ -73,6 +73,15 @@ class TestWorkerEndpoints(WorkerApiBase):
             data = self.client.post("/api/v1/transcode/worker/heartbeat", json={"worker_id": "w"}, headers=HEADERS).json()
         self.assertEqual((data["pause"], data["reason"]), (True, "paused by admin"))
 
+    def test_heartbeat_accepts_encoder_fields_and_old_workers(self):
+        new = {"pid": 1, "encoder": "hevc_qsv", "encoder_profile": "qsv", "encoder_error": None}
+        for detail in (new, {"pid": 1, "encoder": "hevc_nvenc", "gpu_error": None}):
+            with patch.object(api.jobs, "record_heartbeat", AsyncMock()) as rec:
+                res = self.client.post("/api/v1/transcode/worker/heartbeat",
+                                       json={"worker_id": "w", "version": "1.0", "detail": detail}, headers=HEADERS)
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(rec.await_args.args[-1], detail)
+
     def test_claim_job_or_204(self):
         with patch.object(api.jobs, "claim", AsyncMock(return_value=None)):
             res = self.client.post("/api/v1/transcode/worker/claim", json={"worker_id": "w"}, headers=HEADERS)

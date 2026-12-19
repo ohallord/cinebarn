@@ -1,17 +1,32 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/header-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/brand/header-light.png">
-  <img src="docs/brand/header-light.png" alt="Media Manager — Concept C" width="960">
+  <img src="docs/brand/header-light.png" alt="Reelhouse: requests, library and cleanup in one place" width="960">
 </picture>
 
-# Media Manager
+# Reelhouse: self-hosted library manager for Radarr, Sonarr, Plex, Jellyfin, Emby
 
-[![CI](https://github.com/ohallord/media-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/ohallord/media-manager/actions/workflows/ci.yml)
+[![CI](https://github.com/ohallord/reelhouse/actions/workflows/ci.yml/badge.svg)](https://github.com/ohallord/reelhouse/actions/workflows/ci.yml)
+[![Docs](https://github.com/ohallord/reelhouse/actions/workflows/docs.yml/badge.svg)](https://ohallord.github.io/reelhouse/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Media Manager is a self-hosted web portal for a home movie and TV library. It
-has a FastAPI backend, a plain JavaScript single-page app, and SQLite or
-Postgres for storage.
+Reelhouse is a self-hosted web portal that inventories a movie and TV library, ranks duplicate files by quality, moves finished downloads with a verified copy, and lets family and friends search and request titles through Radarr and Sonarr. It has a FastAPI backend, a plain JavaScript single-page app, and SQLite or Postgres for storage.
+
+Reelhouse (formerly Media Manager) keeps the same code, settings and API. Only the name, logo and look changed.
+
+Documentation: **[ohallord.github.io/reelhouse](https://ohallord.github.io/reelhouse/)**. Start with the [quick start](https://ohallord.github.io/reelhouse/getting-started/), or see how it [compares with Seerr, Tautulli and Maintainerr](https://ohallord.github.io/reelhouse/user-guide/comparison/).
+
+## Why use it
+
+- One search box covers your own library and Radarr/Sonarr, so you see what you own before you add anything.
+- Duplicates are ranked by quality score and the best copy is marked. Delete-Worse has a dry run.
+- The mover copies, checks the size, and only then truncates the source.
+- Play counts from Plex, Emby and Jellyfin appear on every card, and the cleanup wizard never deletes by itself.
+- A GPU worker converts H.264 and XviD to HEVC with a dry-run savings report first, and yields to anyone watching.
+- It runs from a clone, Docker, or a Helm chart, and installs on a phone's home screen.
+- It sits on top of Radarr, Sonarr and your media server. It does not replace them.
+
+Library, requests and cleanup in one portal; the mover and the transcoder are optional.
 
 I wanted one place to see and manage my media, and a way for friends and
 family to see what's on my servers or available to request. I also needed to
@@ -31,11 +46,19 @@ file. Search covers the local library and Radarr/Sonarr in one box. Remote
 lookups are time-boxed, so a broad query returns JSON before a reverse proxy
 gives up on it.
 
+On a phone the library is a three-column poster grid. Resolution, sort order
+and the scoring guide sit behind one Filter chip that opens a bottom sheet, and
+an A–Z index runs down the right edge. Add to Home Screen installs the portal
+as a full-screen app in its own colours.
+
 ### Duplicate ranking
 
 Files for the same title are grouped and ranked by a quality score: 4K beats
 1080p, Atmos beats TrueHD, TrueHD beats DTS, and bitrate breaks ties. The best
-copy is marked in the UI.
+copy is marked in the UI. Delete-Worse keeps a copy in a show/season or movie
+folder over a loose file in the library root, never deletes a file that holds
+more than one episode, and `python3 main.py dedupe-preview` prints its plan
+without deleting anything.
 
 ### The verified file mover
 
@@ -43,7 +66,8 @@ The watcher process monitors the download folders in `SOURCE_DIRECTORIES`.
 When a new file scores higher than every copy already in the library (or
 there is no copy yet), the watcher copies it into place, checks that the copy exists and has the same
 non-zero size as the source, and only then truncates the source. Every move,
-failed or not, gets a row in the audit log.
+failed or not, gets a row in the audit log. TV episodes are matched by series,
+season and episode and land in the show's `Season N/` folder.
 
 ### Radarr/Sonarr integration
 
@@ -114,8 +138,8 @@ H.265 worker run on the host and talk to the portal over HTTP.
 You need Python 3.11 or newer, ffmpeg, and git. Run the setup script from a clone:
 
 ```bash
-git clone https://github.com/ohallord/media-manager.git
-cd media-manager
+git clone https://github.com/ohallord/reelhouse.git
+cd reelhouse
 ./setup.sh
 ```
 
@@ -164,7 +188,10 @@ The mover never deletes a download. It copies the file, compares sizes, and
 truncates the source to zero bytes only after the check passes. A failed check
 leaves the source untouched and logs `[COPY_FAILED]`.
 
-TODO(Dan): explain why the source is truncated instead of deleted.
+Truncating instead of deleting is deliberate. The zero-byte file frees the
+space on the remote side but keeps the filename, so the remote client still
+sees the file as present and doesn't download it again. If the file were
+deleted, the client would fetch it a second time.
 
 ### The cleanup wizard never deletes on its own
 
@@ -182,19 +209,24 @@ that someone is watching. The swap waits and retries every 60 seconds.
 
 ## Known limits
 
-- The H.265 worker targets NVIDIA NVENC. A CPU `libx265` mode exists
-  (`TRANSCODE_ENCODER=libx265`), but it's mainly used in CI tests.
+- The H.265 worker uses NVIDIA NVENC by default. Intel QSV and VAAPI
+  (Intel/AMD on Linux) are supported (`TRANSCODE_ENCODER=auto|nvenc|qsv|vaapi`)
+  but have only been tested against a fake ffmpeg, not real hardware. Software
+  x265 exists (`TRANSCODE_ENCODER=software`) but is very slow and never picked
+  automatically.
 - The watcher and the H.265 worker run as systemd services on a Linux host.
   The Docker image runs only the portal by default.
-- SQLite is the default database. The portal is the only process that writes
-  to it, so you can't run more than one portal replica against SQLite.
+- SQLite is the default database. It is a single-writer file, so you can't run
+  more than one portal replica against SQLite. With Postgres you can: background
+  jobs elect one leader replica and 2FA codes are kept in the database.
 - After an H.265 swap, Plex, Emby, and Jellyfin are told to rescan. Radarr and
   Sonarr aren't.
 - You set up integrations (Radarr, Sonarr, SABnzbd, TMDb, Fanart.tv, SMTP) in
   the Admin UI after login. There are no environment variables for them.
 
 The full feature list is in [docs/FEATURES.md](docs/FEATURES.md), and the
-architecture is in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).
+architecture is in [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md). The site
+builds from `docs/` with `mkdocs serve` after `pip install -r requirements-docs.txt`.
 
 ## Development
 
@@ -212,21 +244,30 @@ CI runs the same commands on every push and fails below 90% line coverage.
 
 ## Getting help
 
-- Questions and ideas: ask in [Discussions](https://github.com/ohallord/media-manager/discussions).
+- Questions and ideas: ask in [Discussions](https://github.com/ohallord/reelhouse/discussions).
 - Bug reports and feature requests: open an issue and pick a template.
 - Code changes: read [CONTRIBUTING.md](CONTRIBUTING.md) first.
-- Security problems: don't open a public issue. Follow the [security policy](https://github.com/ohallord/media-manager/security/policy).
+- Security problems: don't open a public issue. Follow the [security policy](https://github.com/ohallord/reelhouse/security/policy).
 - Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) applies everywhere in the project.
 - Who decides, and how: [GOVERNANCE.md](GOVERNANCE.md). What's next: [ROADMAP.md](ROADMAP.md).
 - What the security model covers: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## What I'd change
 
-TODO(Dan): write this yourself.
+I added features one at a time as I thought of them, so the portal does more
+than I planned: a mover, duplicate ranking, requests, cleanup and H.265
+migration. I'm not sure all of it needs to be in one app. If I started over,
+I'd decide which parts earn their place and make the rest switchable, so
+someone who only wants the library and search isn't carrying the GPU worker and
+the watcher. Three limits bother me most. It supports only one portal replica
+on SQLite (several need Postgres), the H.265 path needs an NVIDIA GPU, and the permissions, approval
+queue and request quotas are API-only for now, with no admin screen yet. By
+default every signed-in user can still add a title directly. Seerr's permission
+system is richer than mine today.
 
 ## Legal use
 
-Media Manager is for organizing media you have the right to keep, such as discs
+Reelhouse is for organizing media you have the right to keep, such as discs
 you own or shows you recorded. It doesn't host or index content, and it isn't
 meant for piracy. Follow the copyright law where you live.
 

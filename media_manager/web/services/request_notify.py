@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from media_manager.database import AsyncSessionLocal
 from media_manager.models import IntegrationConfig, RequestNotification, User
 from media_manager.web.services import request_status
+from media_manager.web.services.leader import leadership
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ def build_email(request: Dict[str, Any], user: User) -> tuple:
     body = (
         f"Hi {name},\n\n"
         f"The {kind} you requested, \"{title}\", has been downloaded and is ready to watch.\n\n"
-        "You can see all your requests on the My Requests page in Media Manager.\n\n"
+        "You can see all your requests on the My Requests page in Reelhouse.\n\n"
         "To stop these emails, untick \"Email me when my requests are ready\" on that page.\n"
     )
     return subject, body
@@ -108,7 +109,10 @@ async def request_notify_scheduler():
     while True:
         await asyncio.sleep(REQUEST_NOTIFY_INTERVAL_SECONDS)
         try:
-            async with AsyncSessionLocal() as db:
-                await run_request_notifications(db)
+            async with leadership("request_notify") as is_leader:
+                if not is_leader:
+                    continue
+                async with AsyncSessionLocal() as db:
+                    await run_request_notifications(db)
         except Exception as e:
             logger.error(f"[REQUEST_NOTIFY] Sweep failed: {e}", exc_info=True)

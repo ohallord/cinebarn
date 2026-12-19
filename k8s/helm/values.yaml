@@ -1,3 +1,9 @@
+# Portal replicas. Keep 1 on SQLite (the chart refuses more). Above 1 needs
+# env.USE_POSTGRES="true", secrets.POSTGRES_URI and secrets.JWT_SECRET. One replica
+# at a time runs each background job (leader lock); see docs/configuration.md.
+# The config PVC below is ReadWriteOnce: a second replica on another node stays
+# Pending unless you use a ReadWriteMany class or set configPersistence.enabled=false.
+# `kubectl scale` bypasses the render-time check; do not scale a SQLite install.
 replicaCount: 1
 
 image:
@@ -13,11 +19,14 @@ env:
   WEB_HOST: "0.0.0.0"
   WEB_PORT: "8088"
   RP_ID: "media.local"
-  RP_NAME: "Media Manager Portal"
+  RP_NAME: "Reelhouse Portal"
   # Set to "true" to use the PostgreSQL secret below instead of the
   # SQLite file at DB_PATH (default: SQLite on the config volume).
   USE_POSTGRES: "false"
   DB_PATH: "/config/media.db"
+  # Comma list of optional portal modules to force off (transcode, cleanup,
+  # playback, downloads). Empty = all on. See docs/configuration.md.
+  MM_DISABLED_FEATURES: ""
 
 # Rendered into the chart Secret. Empty values are skipped. Set them at
 # install time, e.g.:
