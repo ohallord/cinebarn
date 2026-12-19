@@ -3,6 +3,7 @@ let currentOffset = 0;
 const limit = 100;
 let selectedMediaType = 'movie';
 let selectedLetter = '';
+let selectedSort = 'title';
 
 window.loadInventoryCounts = async function() {
     try {
@@ -32,6 +33,7 @@ window.loadInventory = async function(offset = 0) {
     if (selectedMediaType) url += `&media_type=${encodeURIComponent(selectedMediaType)}`;
     if (resolution) url += `&resolution=${encodeURIComponent(resolution)}`;
     if (selectedLetter) url += `&letter=${encodeURIComponent(selectedLetter)}`;
+    if (selectedSort !== 'title') url += `&sort=${encodeURIComponent(selectedSort)}`;
 
     try {
         const res = await fetch(url);
@@ -515,6 +517,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
             window.loadInventory(0);
+            if (window.matchMedia('(max-width: 768px)').matches) {
+                document.getElementById('inventory-container')?.scrollIntoView({ block: 'start' });
+            }
         });
     });
 
@@ -526,7 +531,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    if (filterRes) filterRes.addEventListener('change', () => window.loadInventory(0));
+    if (filterRes) filterRes.addEventListener('change', () => { updateFilterChip(); window.loadInventory(0); });
+    initInvFilterSheet();
+    initAzEdgeScrub();
+    updateFilterChip();
 
     if (rescanBtn) {
         rescanBtn.addEventListener('click', async () => {
@@ -589,4 +597,106 @@ async function loadTVEpisodeMetadata(showTitle, season, episode, itemId) {
     } catch (e) {
         console.warn('Failed to fetch episode metadata:', e);
     }
+}
+
+// ---- Phone filter sheet (resolution + sort) ----
+const SORT_CHIP_LABELS = { added: 'Newest', size: 'Largest', quality: 'Best' };
+
+function updateFilterChip() {
+    const chip = document.getElementById('inv-filter-chip');
+    const sel = document.getElementById('filter-resolution');
+    const res = sel ? sel.value : '';
+    document.querySelectorAll('[data-inv-res]').forEach(b => {
+        const on = (b.dataset.invRes || '') === res;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-inv-sort]').forEach(b => {
+        const on = b.dataset.invSort === selectedSort;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    if (!chip) return;
+    const parts = [];
+    if (res) parts.push(res);
+    if (selectedSort !== 'title') parts.push(SORT_CHIP_LABELS[selectedSort] || selectedSort);
+    chip.textContent = parts.length ? 'Filter · ' + parts.join(' · ') : 'Filter';
+    chip.classList.toggle('active', parts.length > 0);
+}
+
+function openInvFilterSheet() {
+    const sheet = document.getElementById('inv-filter-sheet');
+    if (!sheet || !sheet.hidden) return;
+    sheet.hidden = false;
+    history.pushState({ invFilter: true }, '');
+    document.documentElement.style.overflow = 'hidden';
+    document.getElementById('inv-filter-close')?.focus();
+}
+
+window.closeInvFilterSheet = function(fromPop) {
+    const sheet = document.getElementById('inv-filter-sheet');
+    if (!sheet || sheet.hidden) return;
+    sheet.hidden = true;
+    document.documentElement.style.overflow = '';
+    document.getElementById('inv-filter-chip')?.focus();
+    if (!fromPop && history.state?.invFilter) history.back();
+};
+
+function initInvFilterSheet() {
+    const chip = document.getElementById('inv-filter-chip');
+    if (!chip) return;
+    chip.addEventListener('click', openInvFilterSheet);
+    document.getElementById('inv-filter-close')?.addEventListener('click', () => window.closeInvFilterSheet());
+    document.getElementById('inv-filter-backdrop')?.addEventListener('click', () => window.closeInvFilterSheet());
+    document.querySelectorAll('[data-inv-res]').forEach(b => b.addEventListener('click', () => {
+        const sel = document.getElementById('filter-resolution');
+        if (sel) sel.value = b.dataset.invRes || '';
+        updateFilterChip();
+        window.loadInventory(0);
+    }));
+    document.querySelectorAll('[data-inv-sort]').forEach(b => b.addEventListener('click', () => {
+        selectedSort = b.dataset.invSort || 'title';
+        updateFilterChip();
+        window.loadInventory(0);
+    }));
+    document.getElementById('inv-sheet-guide')?.addEventListener('click', () => {
+        window.closeInvFilterSheet();
+        document.body.classList.add('inv-guide-open');
+        const guide = document.getElementById('scoring-guide-inv');
+        if (guide) {
+            guide.classList.remove('collapsed');
+            guide.scrollIntoView({ block: 'start' });
+        }
+    });
+    window.addEventListener('popstate', () => window.closeInvFilterSheet(true));
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') window.closeInvFilterSheet();
+    });
+    window.addEventListener('hashchange', () => document.body.classList.remove('inv-guide-open'));
+}
+
+// ---- Phone A-Z edge index: drag to scrub ----
+function initAzEdgeScrub() {
+    const strip = document.getElementById('az-jump-strip');
+    if (!strip) return;
+    const isPhone = () => window.matchMedia('(max-width: 768px)').matches;
+    let lastLetter = null;
+    let timer = null;
+    const pick = (e) => {
+        if (!isPhone()) return;
+        e.preventDefault();
+        const t = e.touches[0];
+        if (!t) return;
+        const el = document.elementFromPoint(t.clientX, t.clientY);
+        const btn = el && el.closest ? el.closest('.az-letter-btn') : null;
+        if (!btn || !strip.contains(btn)) return;
+        const letter = btn.dataset.letter || '';
+        if (letter === lastLetter) return;
+        lastLetter = letter;
+        clearTimeout(timer);
+        timer = setTimeout(() => btn.click(), 150);
+    };
+    strip.addEventListener('touchstart', (e) => { lastLetter = null; pick(e); }, { passive: false });
+    strip.addEventListener('touchmove', pick, { passive: false });
+    strip.addEventListener('touchend', () => { lastLetter = null; });
 }

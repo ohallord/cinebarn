@@ -12,8 +12,23 @@ function resolveTheme(mode) {
     return mode;
 }
 
+// The page's background per palette (main.css --bg-primary), used as the browser
+// and installed-app theme-color.
+const THEME_COLORS = { light: '#f3ecdf', dark: '#1a1714' };
+
+// index.html ships one theme-color per OS scheme for first paint. Once the user's
+// pick is known, point both at it so an explicit Light/Dark beats the OS setting.
+function syncThemeColor(resolved) {
+    const color = THEME_COLORS[resolved] || THEME_COLORS.dark;
+    document.querySelectorAll('meta[name="theme-color"]').forEach(meta => {
+        meta.setAttribute('content', color);
+    });
+}
+
 function setTheme(mode) {
-    document.documentElement.setAttribute('data-theme', resolveTheme(mode));
+    const resolved = resolveTheme(mode);
+    document.documentElement.setAttribute('data-theme', resolved);
+    syncThemeColor(resolved);
     localStorage.setItem('portal-theme', mode);
 
     document.querySelectorAll('.theme-btn').forEach(btn => btn.classList.remove('active'));

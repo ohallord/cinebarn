@@ -20,7 +20,7 @@ from sqlalchemy import func, or_, select
 from media_manager.database import AsyncSessionLocal
 from media_manager.metadata import PROBE_VERSION
 from media_manager.models import MediaItem
-from media_manager.quality import calculate_quality_score, volume_is_healthy
+from media_manager.quality import calculate_quality_score, resolve_volume, volume_is_healthy
 from media_manager.scanner import process_file
 
 logger = logging.getLogger(__name__)
@@ -78,9 +78,9 @@ async def get_coverage() -> Dict[str, int]:
 async def _select_targets() -> List[Tuple[str, str]]:
     async with AsyncSessionLocal() as db:
         res = await db.execute(
-            select(MediaItem.path, MediaItem.storage_volume).where(_needs_probe_clause())
+            select(MediaItem.path).where(_needs_probe_clause())
         )
-        return [(row[0], row[1]) for row in res.all()]
+        return [(row[0], resolve_volume(row[0])) for row in res.all()]
 
 
 RESCORE_BATCH_SIZE = 500

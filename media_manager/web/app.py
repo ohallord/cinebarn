@@ -115,6 +115,15 @@ if os.path.exists(STATIC_DIR):
 async def get_version():
     return {"version": VERSION}
 
+@app.get("/manifest.webmanifest")
+async def serve_manifest():
+    # Served from the root (not /static) with the registered media type, so
+    # browsers accept it and its scope covers the whole app.
+    return FileResponse(
+        os.path.join(STATIC_DIR, "manifest.webmanifest"),
+        media_type="application/manifest+json",
+    )
+
 @app.get("/")
 @app.head("/")
 async def serve_index():
