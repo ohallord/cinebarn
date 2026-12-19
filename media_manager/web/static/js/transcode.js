@@ -37,7 +37,7 @@ window.loadTranscodeView = async function() {
             transcodeGet('/api/v1/transcode/jobs?limit=25'),
         ]);
         el.innerHTML = `
-            ${renderTranscodeSteps(backfill, status)}
+            ${renderTranscodeSteps(backfill, status, report)}
             <div id="transcode-savings-card">${renderTranscodeSavings(status)}</div>
             <div id="transcode-queue-card">${renderTranscodeQueue(status, jobs)}</div>
             ${renderTranscodeReport(report)}
@@ -106,15 +106,22 @@ function transcodeTable(headers, rows) {
     </table></div>`;
 }
 
-function renderTranscodeSteps(backfill, status) {
-    const probed = backfill.coverage.pending_items === 0;
-    const mode = status.control.mode;
-    const steps = [
+// Step state comes from data: an empty library has probed nothing and has no dry-run to show.
+function transcodeStepStates(backfill, status, report) {
+    const coverage = (backfill && backfill.coverage) || {};
+    const probed = (coverage.total_items || 0) > 0 && coverage.pending_items === 0;
+    const dryRun = probed && !!(report && report.totals && report.totals.items > 0);
+    const mode = status && status.control ? status.control.mode : 'off';
+    return [
         { label: '1. Probe library', done: probed },
-        { label: '2. Dry-run report', done: probed },
+        { label: '2. Dry-run report', done: dryRun },
         { label: '3. Pilot', done: mode === 'pilot' || mode === 'full' },
         { label: '4. Full migration', done: mode === 'full' },
     ];
+}
+
+function renderTranscodeSteps(backfill, status, report) {
+    const steps = transcodeStepStates(backfill, status, report);
     return `<div class="section-card mb-3" style="padding: 0.75rem 1.25rem; display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.85rem;">
         ${steps.map(s => `<span style="padding: 4px 12px; border-radius: 999px; font-weight: 600; ${
             s.done ? 'background: var(--accent-color); color: #fff;'

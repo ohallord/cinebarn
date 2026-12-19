@@ -109,7 +109,7 @@ class TestAsyncInventoryAPI(unittest.TestCase):
     def test_async_inventory_tv_letter_s(self):
         async def run():
             async with AsyncSessionLocal() as db:
-                res = await list_inventory_items(media_type='tv', letter='S', limit=5000, offset=0, db=db, q=None, resolution=None, audio_codec=None)
+                res = await list_inventory_items(media_type='tv', letter='S', limit=5000, offset=0, db=db, q=None, resolution=None, audio_codec=None, user={'role': 'admin'})
                 self.assertGreater(res['total'], 0)
                 show_names = set(get_tv_show_name(item['path']) for item in res['items'])
                 self.assertIn("The Sopranos", show_names)

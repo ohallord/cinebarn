@@ -31,7 +31,7 @@ def get_tv_show_name(path: str) -> str:
         return parts[-2]
     return ""
 
-from media_manager.web.api.auth import get_current_active_user
+from media_manager.web.api.auth import get_admin_user, get_current_active_user
 
 async def _enrich_inventory_items(items_list: list, db: AsyncSession) -> None:
     """Attach posters/metadata when possible. Never fail the inventory listing itself."""
@@ -55,6 +55,23 @@ async def _enrich_inventory_items(items_list: list, db: AsyncSession) -> None:
     except Exception:
         logging.exception("Failed to enrich inventory items with playback stats")
 
+# Host and technical detail only admins may see (file path, mount, codecs, score).
+_ADMIN_ONLY_ITEM_FIELDS = ("path", "storage_volume", "video_codec", "audio_codec", "quality_score")
+
+
+def _is_admin(user) -> bool:
+    role = user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
+    return role == "admin"
+
+
+def _redact_for_non_admin(items_list: list, user) -> None:
+    if _is_admin(user):
+        return
+    for item in items_list:
+        for field in _ADMIN_ONLY_ITEM_FIELDS:
+            item.pop(field, None)
+
+
 @router.get("/items")
 async def list_inventory_items(
     q: Optional[str] = Query(None, description="Search query matching title or path"),
@@ -75,13 +92,17 @@ async def list_inventory_items(
 
     if q:
         search_pattern = f"%{q.strip()}%"
-        query = query.where(
-            or_(
-                MediaItem.title.ilike(search_pattern),
-                MediaItem.path.ilike(search_pattern),
-                MediaItem.video_codec.ilike(search_pattern)
+        if _is_admin(user):
+            query = query.where(
+                or_(
+                    MediaItem.title.ilike(search_pattern),
+                    MediaItem.path.ilike(search_pattern),
+                    MediaItem.video_codec.ilike(search_pattern)
+                )
             )
-        )
+        else:
+            # Matching on path or codec would leak them through the result set.
+            query = query.where(MediaItem.title.ilike(search_pattern))
 
     if media_type:
         query = query.where(MediaItem.media_type == media_type.lower())
@@ -143,6 +164,7 @@ async def list_inventory_items(
                 for item in paginated_items
             ]
             await _enrich_inventory_items(items_list, db)
+            _redact_for_non_admin(items_list, user)
 
             return {
                 "total": total,
@@ -219,6 +241,7 @@ async def list_inventory_items(
         for item in items
     ]
     await _enrich_inventory_items(items_list, db)
+    _redact_for_non_admin(items_list, user)
 
     return {
         "total": total,
@@ -278,9 +301,10 @@ def clear_duplicates_cache():
 async def list_duplicate_groups(
     force_refresh: bool = Query(False, description="Force recompute duplicates"),
     db: AsyncSession = Depends(get_async_db),
-    user: get_current_active_user = Depends(get_current_active_user)
+    user: get_admin_user = Depends(get_admin_user)
 ):
     """
+    Admin only: the groups carry host file paths.
     Returns identified duplicate groups ranked by quality score with 24h caching.
     Automatically invalidates on file deletion or manual refresh.
     """

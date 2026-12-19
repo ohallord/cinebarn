@@ -20,11 +20,35 @@ window.loadAdminIntegrations = async function() {
 
         renderAdminIntegrations(data.configs, container);
         window.loadAdminPlaybackSources();
+        let openName = null;
+        try { openName = sessionStorage.getItem('mm_open_integration'); sessionStorage.removeItem('mm_open_integration'); } catch (e) { /* ignore */ }
+        if (openName && document.getElementById('integration-form-' + openName)) window.toggleIntegration(openName);
         if (typeof window.refreshWatcherHeartbeat === 'function') window.refreshWatcherHeartbeat();
     } catch (err) {
         container.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
     }
 };
+
+// Raw status enums become plain words; the enum itself is never shown.
+const STATUS_LABELS = {
+    NOT_CONFIGURED: 'Not connected',
+    UNKNOWN: 'Not checked yet',
+    HEALTHY: 'Connected',
+    UNREACHABLE: "Can't reach it",
+    ERROR: 'Error',
+};
+function statusLabel(status) {
+    return STATUS_LABELS[status] || String(status || '').replace(/_/g, ' ').toLowerCase();
+}
+
+// Turn a raw OS error from the directory check into a sentence for people.
+function friendlyDirError(raw) {
+    const text = String(raw || '');
+    if (/Errno 2|No such file/i.test(text)) return "This folder doesn't exist on the server";
+    if (/Errno 13|Permission denied/i.test(text)) return "The server isn't allowed to read this folder";
+    if (/Errno 20|Not a directory/i.test(text)) return 'This path is not a folder';
+    return "Can't read this folder";
+}
 
 function renderAdminIntegrations(configs, container) {
     const services = [
@@ -36,10 +60,12 @@ function renderAdminIntegrations(configs, container) {
         { name: 'email', title: 'Email', defaultUrl: 'smtp.example.com:587:you@example.com:true', keyHelp: 'Google App Password or SMTP Authentication Password' },
         { name: 'syncthing', title: 'Syncthing', defaultUrl: 'http://127.0.0.1:8384', keyHelp: 'Syncthing API Key (Actions -> Settings -> GUI -> API Key)' }
     ];
+    // SABnzbd belongs to the Downloads module; hide it while that is off.
+    const visible = services.filter(srv => srv.name !== 'sabnzbd' || window.featureEnabled('downloads'));
     const configMap = {};
     (configs || []).forEach(c => configMap[c.service_name] = c);
 
-    container.innerHTML = services.map(srv => {
+    container.innerHTML = visible.map(srv => {
         const conf = configMap[srv.name] || { api_url: srv.defaultUrl, api_key: '', enabled: false, status: 'NOT_CONFIGURED' };
         const statusBadgeClass = conf.status === 'HEALTHY' ? 'badge-4k' : (conf.status === 'UNREACHABLE' ? 'badge-sd' : 'badge-sd');
         const displayUrl = conf.api_url || srv.defaultUrl;
@@ -123,8 +149,9 @@ function integrationRow(srv, statusClass, status, fields, onsubmit) {
         <div class="section-card mb-3" id="integration-card-${srv.name}">
             <button type="button" class="integration-row" onclick="window.toggleIntegration('${srv.name}')">
                 <span>${srv.title}</span>
-                <span class="badge ${statusClass}" id="badge-${srv.name}">${status}</span>
+                <span class="badge ${statusClass}" id="badge-${srv.name}">${statusLabel(status)}</span>
             </button>
+            ${status === 'NOT_CONFIGURED' ? `<button type="button" class="btn btn-primary btn-sm touch-44" style="margin-top: 0.5rem;" onclick="window.toggleIntegration('${srv.name}')">Connect ${srv.title}</button>` : ''}
             <form id="integration-form-${srv.name}" class="integration-form" hidden onsubmit="${submit}">
                 ${fields}
             </form>
@@ -410,7 +437,7 @@ window.loadAdminDirectories = async function() {
 
 function renderDirectoriesList(directories, container) {
     if (!directories || directories.length === 0) {
-        container.innerHTML = `<p class="muted">No directories configured. System falls back to default config paths.</p>`;
+        container.innerHTML = `<p class="muted">No library paths yet. Add the folder your movies or shows live in, for example /media/movies.</p>`;
         return;
     }
 
@@ -424,7 +451,7 @@ function renderDirectoriesList(directories, container) {
                 let pillFg = 'var(--text-secondary)';
 
                 if (ds.error) {
-                    pillHtml = `<span style="font-size: 0.75rem; color: #ef4444; font-weight: 500;">⚠️ ${escapeHtml(ds.error)}</span>`;
+                    pillHtml = `<span style="font-size: 0.75rem; color: #ef4444; font-weight: 500;">⚠️ ${escapeHtml(friendlyDirError(ds.error))}</span>`;
                 } else if (ds.total) {
                     const freePct = ds.free_percent;
                     const usedPct = (100 - freePct).toFixed(1);

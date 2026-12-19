@@ -1,8 +1,9 @@
 // Phone shell: More page wiring, tab-bar height variable, hide-on-scroll top bar.
+// Also the desktop header menus (Account, Admin).
 (function () {
     'use strict';
 
-    var PHONE_QUERY = '(max-width: 768px)';
+    var PHONE_QUERY = '(max-width: 700px)';
 
     function isPhone() {
         return !!(window.matchMedia && window.matchMedia(PHONE_QUERY).matches);
@@ -84,7 +85,65 @@
         }
     }
 
+    // Desktop header menus: the Account menu and the Admin menu (grouped pages). Phones use
+    // the More page and the chip rows instead.
+    function initHeaderMenus() {
+        var accBtn = document.getElementById('account-menu-btn');
+        var accPanel = document.getElementById('account-menu-panel');
+        var adminLink = document.getElementById('nav-admin');
+        var adminNav = document.getElementById('admin-nav');
+
+        window.closeAccountMenu = function () {
+            if (!accPanel) return;
+            accPanel.hidden = true;
+            if (accBtn) accBtn.setAttribute('aria-expanded', 'false');
+        };
+        function closeAdminMenu() {
+            if (!adminNav || isPhone()) return;
+            adminNav.classList.remove('open');
+            if (adminLink) adminLink.setAttribute('aria-expanded', 'false');
+            var hash = (location.hash || '').replace('#', '').split(/[/?]/)[0];
+            if ((window.ADMIN_ONLY_VIEWS || []).indexOf(hash) === -1) adminNav.hidden = true;
+        }
+
+        if (accBtn && accPanel) {
+            accBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var open = accPanel.hidden;
+                closeAdminMenu();
+                accPanel.hidden = !open;
+                accBtn.setAttribute('aria-expanded', String(open));
+            });
+            accPanel.addEventListener('click', function (e) {
+                if (e.target.closest('a, #auth-action-btn')) window.closeAccountMenu();
+            });
+        }
+        if (adminLink && adminNav) {
+            adminLink.addEventListener('click', function (e) {
+                if (isPhone()) return;
+                e.preventDefault();
+                e.stopPropagation();
+                var open = !adminNav.classList.contains('open');
+                window.closeAccountMenu();
+                adminNav.hidden = !open && (window.ADMIN_ONLY_VIEWS || []).indexOf((location.hash || '').replace('#', '').split(/[/?]/)[0]) === -1;
+                adminNav.classList.toggle('open', open);
+                adminLink.setAttribute('aria-expanded', String(open));
+            });
+            adminNav.addEventListener('click', function (e) {
+                if (e.target.closest('a')) closeAdminMenu();
+            });
+        }
+        document.addEventListener('click', function (e) {
+            if (!e.target.closest('#account-menu')) window.closeAccountMenu();
+            if (!e.target.closest('#admin-nav')) closeAdminMenu();
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') { window.closeAccountMenu(); closeAdminMenu(); }
+        });
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
+        initHeaderMenus();
         initTabbar();
         initScrollHide();
         initMorePage();

@@ -1,5 +1,5 @@
 // Calendar View JS - episodes/releases already tracked in Sonarr/Radarr
-let activeCalendarView = window.matchMedia('(max-width: 768px)').matches ? 'list' : 'calendar';
+let activeCalendarView = window.matchMedia('(max-width: 700px)').matches ? 'list' : 'calendar';
 let activeCalendarFilter = 'all';
 // Month currently shown by the Calendar view. Only used in calendar mode -
 // list mode always uses the backend's default -7/+23 day window instead.
@@ -9,6 +9,7 @@ window.loadCalendar = async function() {
     const container = document.getElementById('calendar-container');
     if (!container) return;
     container.innerHTML = `<div class="loading-spinner">Loading upcoming releases...</div>`;
+    if (window.getSetupStatus) await window.getSetupStatus();
     await fetchAndRenderCalendar(container);
 };
 
@@ -102,7 +103,11 @@ function renderCalendarBody() {
         }));
         window.renderMediaCalendarGrid(items, 'calendar-grid-container', { onMonthChange: calendarOnMonthChange });
     } else if (events.length === 0) {
-        bodyEl.innerHTML = `<p class="muted" style="text-align: center; padding: 2rem;">No upcoming releases found in Radarr or Sonarr.</p>`;
+        const st = window.setupStatus;
+        const notConnected = !!st && !st.radarr && !st.sonarr;
+        bodyEl.innerHTML = notConnected
+            ? `<p class="muted" style="text-align: center; padding: 2rem;">Not connected to Radarr or Sonarr. <a href="#admin" onclick="openSetupItem('#admin', 'radarr'); return false;">Connect them in Setup</a>.</p>`
+            : `<p class="muted" style="text-align: center; padding: 2rem;">Nothing scheduled in this window.</p>`;
     } else {
         bodyEl.innerHTML = `<div class="poster-grid" id="calendar-timeline">${events.map(ev => renderEventRow(ev)).join('')}</div>`;
     }
