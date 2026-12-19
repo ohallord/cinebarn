@@ -66,6 +66,7 @@ function renderInventoryGrid(items, container) {
         return;
     }
 
+    const isAdmin = !!(window.isAdminUser && window.isAdminUser());
     container.innerHTML = displayItems.map(item => {
         const badgeClass = item.resolution === '4K' ? 'badge-4k' : (item.resolution === '1080p' ? 'badge-1080p' : 'badge-sd');
         const sizeMb = formatGB(item.size_bytes) + ' GB';
@@ -84,16 +85,16 @@ function renderInventoryGrid(items, container) {
                 <div class="media-title" title="${escapeHtml(item.title)}"${detailClick}>${escapeHtml(item.title)}</div>
                 <div id="meta-${item.id}"></div>
                 ${renderPlaybackBadge(item.play_count, item.last_played_at, item.play_sources)}
-                <div class="media-specs mt-2">
-                    <div><b>Codec:</b> ${item.video_codec.toUpperCase()} / ${item.audio_codec.toUpperCase()} (${item.audio_channels}ch)</div>
-                    <div><b>Size:</b> ${sizeMb} | <b>Score:</b> ${item.quality_score} pts</div>
+                ${isAdmin ? `<div class="media-specs mt-2">
+                    <div><b>Codec:</b> ${escapeHtml(String(item.video_codec || '').toUpperCase())} / ${escapeHtml(String(item.audio_codec || '').toUpperCase())} (${escapeHtml(item.audio_channels)}ch)</div>
+                    <div><b>Size:</b> ${sizeMb} | <b>Score:</b> ${escapeHtml(item.quality_score)} pts</div>
                     <div style="font-size: 0.75rem; overflow-wrap: break-word; word-break: break-word;" title="${escapeHtml(item.path)}"><b>Path:</b> ${escapeHtml(item.path)}</div>
                 </div>
                 <div style="margin-top: 0.75rem; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 0.5rem; text-align: right;">
                     <button class="btn btn-secondary" style="font-size: 0.75rem; padding: 4px 10px; color: #f87171; border-color: rgba(239,68,68,0.25);" data-id="${escapeHtml(item.id)}" data-path="${escapeHtml(item.path)}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">
                         🗑️ Delete File
                     </button>
-                </div>
+                </div>` : ''}
             </div>
         `;
     }).join('');

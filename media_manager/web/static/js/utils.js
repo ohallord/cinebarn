@@ -158,7 +158,8 @@ function renderPlaybackBadge(playCount, lastPlayedAt, sources) {
     `;
 }
 
-window.showToast = function(message, type) {
+// `action` is optional: {label, href} adds a link inside the toast (href must be an in-app hash).
+window.showToast = function(message, type, action) {
     type = type || 'info';
     let host = document.getElementById('toast-stack');
     if (!host) {
@@ -171,6 +172,17 @@ window.showToast = function(message, type) {
     const el = document.createElement('div');
     el.className = 'toast toast-' + type;
     el.textContent = String(message == null ? '' : message);
+    if (action && action.label && /^#[\w-]+$/.test(String(action.href || ''))) {
+        const link = document.createElement('a');
+        link.href = action.href;
+        link.textContent = action.label;
+        link.className = 'toast-link';
+        link.style.marginLeft = '0.6rem';
+        link.style.fontWeight = '600';
+        link.style.textDecoration = 'underline';
+        link.style.color = 'inherit';
+        el.appendChild(link);
+    }
     host.appendChild(el);
     setTimeout(() => {
         el.classList.add('toast-out');
