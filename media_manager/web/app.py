@@ -115,10 +115,22 @@ if os.path.exists(STATIC_DIR):
 async def get_version():
     return {"version": VERSION}
 
+@app.get("/manifest.webmanifest")
+async def serve_manifest():
+    # Served from the root (not /static) with the registered media type, so
+    # browsers accept it and its scope covers the whole app.
+    return FileResponse(
+        os.path.join(STATIC_DIR, "manifest.webmanifest"),
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "no-cache"},
+    )
+
 @app.get("/")
 @app.head("/")
 async def serve_index():
     index_file = os.path.join(STATIC_DIR, "index.html")
     if os.path.exists(index_file):
-        return FileResponse(index_file)
+        # no-cache = revalidate every time (cheap 304 via etag), so a deploy
+        # reaches phones that would otherwise reuse the old shell and CSS link.
+        return FileResponse(index_file, headers={"Cache-Control": "no-cache"})
     return {"message": "Media Manager API running. Frontend index.html not found."}

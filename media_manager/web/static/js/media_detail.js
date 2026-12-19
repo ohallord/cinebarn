@@ -2,6 +2,44 @@
 // (Similar + Recommended). Wired as a click handler on posters/titles across
 // Search, Coming Soon, Trending, and Calendar. Follows the same
 // dynamically-created-modal pattern as showAddMediaModal in media_search.js.
+// Back-swipe / Escape / route-change aware close. One history entry is pushed
+// while any sheet is open (opening a second sheet reuses it), and every close
+// path goes through closeMediaDetail().
+let _mediaDetailHistoryPushed = false;
+
+function _unlockMediaDetailScroll() {
+    document.documentElement.style.overflow = '';
+}
+
+window.closeMediaDetail = function(fromPopstate) {
+    const modal = document.getElementById('media-detail-modal');
+    if (modal) modal.remove();
+    _unlockMediaDetailScroll();
+    if (_mediaDetailHistoryPushed) {
+        _mediaDetailHistoryPushed = false;
+        // Programmatic close (x, backdrop, route change): drop our entry too.
+        if (!fromPopstate && history.state && history.state.mediaDetail) history.back();
+    }
+};
+
+// x and backdrop: let history.back() fire popstate when our entry is on top.
+function _requestCloseMediaDetail() {
+    if (_mediaDetailHistoryPushed && history.state && history.state.mediaDetail) {
+        history.back();
+    } else {
+        window.closeMediaDetail();
+    }
+}
+
+window.addEventListener('popstate', () => {
+    if (document.getElementById('media-detail-modal')) window.closeMediaDetail(true);
+    _mediaDetailHistoryPushed = false;
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.getElementById('media-detail-modal')) _requestCloseMediaDetail();
+});
+
 window.showMediaDetailModal = function({ tmdb_id, type }) {
     const existing = document.getElementById('media-detail-modal');
     if (existing) existing.remove();
@@ -17,8 +55,13 @@ window.showMediaDetailModal = function({ tmdb_id, type }) {
     `;
 
     document.body.appendChild(modal);
-    modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
-    modal.querySelector('#media-detail-close-btn').onclick = () => modal.remove();
+    document.documentElement.style.overflow = 'hidden';
+    if (!_mediaDetailHistoryPushed) {
+        history.pushState({ mediaDetail: true }, '');
+        _mediaDetailHistoryPushed = true;
+    }
+    modal.addEventListener('click', (e) => { if (e.target === modal) _requestCloseMediaDetail(); });
+    modal.querySelector('#media-detail-close-btn').onclick = _requestCloseMediaDetail;
 
     loadMediaDetail(tmdb_id, type);
 };

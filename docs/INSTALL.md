@@ -144,6 +144,13 @@ web app the same value (Helm: `secrets.WATCHER_HEARTBEAT_TOKEN`). Manage it with
 usual `sudo systemctl {start,stop,status} media-manager-watcher` /
 `sudo journalctl -u media-manager-watcher -f`. Remove it with `./uninstall.sh`.
 
+By default the watcher uses the checkout's `media_manager/media.db`. If the web app
+runs elsewhere (container, cluster) and should share the watcher's data, run
+`MM_DB_PATH=/absolute/path/to/media.db ./install.sh` with the same file the web app
+uses (its `DB_PATH`); the script writes `Environment=DB_PATH=...` into the unit. The
+file must be on local storage (SQLite WAL does not work over NFS) and writable by the
+service user. Re-running `install.sh` without `MM_DB_PATH` goes back to the default.
+
 There's no bundled systemd unit for the web portal since most people run it
 via Docker/Kubernetes (below) - but the pattern is identical if you want one:
 ```ini

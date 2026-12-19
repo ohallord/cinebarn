@@ -31,8 +31,19 @@ class TestWebAppEndpoints(unittest.TestCase):
             from media_manager.web.app import serve_index
             asyncio.run(serve_index())
             mock_file_response.assert_called_once_with(
-                __import__("os").path.join(STATIC_DIR, "index.html")
+                __import__("os").path.join(STATIC_DIR, "index.html"),
+                headers={"Cache-Control": "no-cache"},
             )
+
+    def test_index_sends_no_cache(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("cache-control"), "no-cache")
+
+    def test_manifest_sends_no_cache(self):
+        response = self.client.get("/manifest.webmanifest")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("cache-control"), "no-cache")
 
     def test_head_index(self):
         response = self.client.head("/")
