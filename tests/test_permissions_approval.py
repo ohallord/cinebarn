@@ -224,6 +224,9 @@ class TestApprovalGate(_Base):
         post = lambda **over: c.post("/api/v1/integrations/add", json={**self.movie_body(), **over}).status_code
         self.assertEqual(post(media_data={"title": "x"}), 400)  # no id
         self.assertEqual(post(root_folder_path="/etc"), 400)
+        # quality_profile_id is honoured (and validated) only for request staff
+        self.set_perms("pa_pending", PERMS["pa_pending"] | perm.MANAGE_REQUESTS)
+        c = self.login("pa_pending")
         self.assertEqual(post(quality_profile_id=999), 400)
         inst.lookup_movie_by_tmdb_id = AsyncMock(return_value=None)
         self.assertEqual(post(), 404)
@@ -682,16 +685,36 @@ class TestPermissionEditing(_Base):
         self.assertIn("transcode", got["names"])
 
     def test_granting_admin_bit_promotes_role_consistently(self):
-        res = self.put("pa_admin", "pa_target", {"permissions": perm.ADD | perm.ADMIN})
+        res = self.put("pa_admin", "pa_target", {"permissions": perm.ADD | perm.ADMIN, "role": "admin"})
         self.assertEqual(res.status_code, 200)
         t = self.user("pa_target")
         self.assertEqual((t.role, t.permissions), ("admin", perm.ALL))
+
+    def test_admin_bit_without_admin_role_is_rejected_not_promoted(self):
+        for body in ({"permissions": perm.ALL, "role": "user"}, {"permissions": perm.ALL},
+                     {"permissions": perm.ADD | perm.ADMIN, "role": "user"}):
+            res = self.put("pa_admin", "pa_target", body)
+            self.assertEqual(res.status_code, 400, body)
+            self.assertIn("Account type Admin", res.json()["detail"])
+        t = self.user("pa_target")
+        self.assertEqual((t.role, t.permissions), ("user", perm.ADD))
+
+    def test_non_admin_with_admin_bit_and_user_role_is_still_403(self):
+        res = self.put("pa_um", "pa_target", {"permissions": perm.ADD | perm.ADMIN, "role": "user"})
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(self.user("pa_target").role, "user")
 
     def test_non_admin_cannot_grant_admin_or_manage_users(self):
         for bits in (perm.ADD | perm.ADMIN, perm.ADD | perm.MANAGE_USERS, perm.ALL):
             self.assertEqual(self.put("pa_um", "pa_target", {"permissions": bits}).status_code, 403, bits)
         t = self.user("pa_target")
         self.assertEqual((t.role, t.permissions), ("user", perm.ADD))
+
+    def test_manage_users_alone_cannot_grant_admin_bit(self):
+        # the narrowest case: only the ADMIN bit differs, from a holder of MANAGE_USERS
+        res = self.put("pa_um", "pa_target", {"permissions": perm.ADD | perm.ADMIN})
+        self.assertEqual(res.status_code, 403)
+        self.assertEqual(self.user("pa_target").role, "user")
 
     def test_manage_users_cannot_grant_bits_they_lack(self):
         # pa_um holds ADD|MANAGE_USERS|TRANSCODE; MANAGE_REQUESTS is not theirs to give

@@ -117,16 +117,16 @@ function renderCastRow(cast) {
 // shared across Inventory, the title detail modal, and the Admin playback table
 // so a given player always reads the same everywhere.
 const PLAYBACK_SOURCE_STYLES = {
-    plex: { label: 'Plex', color: '#e5a00d' },
-    emby: { label: 'Emby', color: '#52b54b' },
-    jellyfin: { label: 'Jellyfin', color: '#aa5cc3' },
+    plex: { label: 'Plex', cls: 'src-tag-plex' },
+    emby: { label: 'Emby', cls: 'src-tag-emby' },
+    jellyfin: { label: 'Jellyfin', cls: 'src-tag-jellyfin' },
 };
 
 function renderSourceBadges(sources) {
     if (!sources || sources.length === 0) return '';
     return sources.map(s => {
-        const style = PLAYBACK_SOURCE_STYLES[s] || { label: s, color: 'var(--text-secondary)' };
-        return `<span style="font-size: 0.62rem; font-weight: 600; color: ${style.color}; border: 1px solid ${style.color}; border-radius: 3px; padding: 0 4px; margin-right: 3px; white-space: nowrap;">${escapeHtml(style.label)}</span>`;
+        const style = PLAYBACK_SOURCE_STYLES[s] || { label: s, cls: '' };
+        return `<span class="src-tag ${style.cls}">${escapeHtml(style.label)}</span>`;
     }).join('');
 }
 
@@ -158,7 +158,8 @@ function renderPlaybackBadge(playCount, lastPlayedAt, sources) {
     `;
 }
 
-window.showToast = function(message, type) {
+// `action` is optional: {label, href} adds a link inside the toast (href must be an in-app hash).
+window.showToast = function(message, type, action) {
     type = type || 'info';
     let host = document.getElementById('toast-stack');
     if (!host) {
@@ -171,6 +172,17 @@ window.showToast = function(message, type) {
     const el = document.createElement('div');
     el.className = 'toast toast-' + type;
     el.textContent = String(message == null ? '' : message);
+    if (action && action.label && /^#[\w-]+$/.test(String(action.href || ''))) {
+        const link = document.createElement('a');
+        link.href = action.href;
+        link.textContent = action.label;
+        link.className = 'toast-link';
+        link.style.marginLeft = '0.6rem';
+        link.style.fontWeight = '600';
+        link.style.textDecoration = 'underline';
+        link.style.color = 'inherit';
+        el.appendChild(link);
+    }
     host.appendChild(el);
     setTimeout(() => {
         el.classList.add('toast-out');
@@ -218,6 +230,20 @@ window.PERMISSION_DEFS = [
     { bit: 32, key: 'manage_users', label: 'Manage users', adminOnly: true },
     { bit: 64, key: 'admin', label: 'Admin', adminOnly: true },
 ];
+
+// Role presets for the user editor, by permission constant name (see permissions.py).
+window.PERMISSION_PRESETS = {
+    requester: ['ADD'],
+    trusted: ['ADD', 'AUTO_APPROVE'],
+    moderator: ['ADD', 'AUTO_APPROVE', 'MANAGE_REQUESTS'],
+    admin: ['ADD', 'AUTO_APPROVE', 'MANAGE_REQUESTS', 'MANAGE_LIBRARY', 'TRANSCODE', 'MANAGE_USERS', 'ADMIN'],
+};
+window.PERMISSION_PRESET_LABELS = { requester: 'Requester', trusted: 'Trusted', moderator: 'Moderator', admin: 'Admin' };
+window.permissionPresetBits = function(name) {
+    const byName = {};
+    window.PERMISSION_DEFS.forEach(d => { byName[d.key.toUpperCase()] = d.bit; });
+    return (window.PERMISSION_PRESETS[name] || []).reduce((acc, n) => acc | (byName[n] || 0), 0);
+};
 
 function renderDiscoveryCard(item, opts) {
     const type = (opts.type || item.media_type) === 'tv' ? 'tv' : 'movie';
@@ -268,6 +294,18 @@ async function postAddByTmdb(item, opts, mediaType, onSuccess) {
     }
 }
 
+// TMDb-backed pages: admins get a Connect button, everyone else a plain note (only an admin can fix it).
+window.renderTmdbNotConnected = function(container, detail) {
+    const isAdmin = !!(window.isAdminUser && window.isAdminUser());
+    container.innerHTML = `<div class="section-card" style="text-align: center;">
+        <p class="muted">${isAdmin ? 'TMDb is not connected yet.' : escapeHtml(detail || 'This page is not available yet.')}</p>
+        ${isAdmin ? `<button type="button" class="btn btn-primary touch-44" onclick="openSetupItem('#admin', 'tmdb')">Connect TMDb</button>` : ''}
+    </div>`;
+};
+window.isTmdbMissingError = function(res, data) {
+    return !!res && res.status === 400 && !!data && /TMDb is not configured/i.test(data.detail || '');
+};
+
 window.refreshWatcherHeartbeat = async function() {
     const els = document.querySelectorAll('.watcher-heartbeat');
     if (!els.length) return;
@@ -275,6 +313,9 @@ window.refreshWatcherHeartbeat = async function() {
         const res = await fetch('/api/v1/integrations/watcher-status');
         const data = res.ok ? await res.json() : null;
         els.forEach(el => window.renderWatcherHeartbeat(data, el));
+        // Portal-only installs never get a beat: keep the card out of Setup until one has arrived.
+        const watcherCard = document.getElementById('admin-watcher-card');
+        if (watcherCard) watcherCard.hidden = !(data && data.last_beat_at);
     } catch (e) {
         els.forEach(el => window.renderWatcherHeartbeat({ alive: false, stale: true, detail: 'Could not load watcher status.' }, el));
     }

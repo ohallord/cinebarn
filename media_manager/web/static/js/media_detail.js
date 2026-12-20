@@ -98,7 +98,7 @@ function mediaDetailActionHtml(data) {
 
 function mediaDetailPlaybackHtml(data) {
     const pb = data.playback;
-    if (!pb || typeof renderPlaybackBadge !== 'function') return '';
+    if (!pb || typeof renderPlaybackBadge !== 'function' || !window.featureEnabled('playback')) return '';
     if (data.type === 'tv') {
         if (!pb.episode_count) return '';
         const label = `Total Plays across ${pb.episode_count} episode${pb.episode_count === 1 ? '' : 's'}`;
@@ -171,7 +171,7 @@ function renderMediaDetailBody(data) {
                             const se = (f.season != null || f.episode != null) ? ` S${String(f.season || 0).padStart(2,'0')}E${String(f.episode || 0).padStart(2,'0')}` : '';
                             const playInfo = f.play_count ? ` · ▶ ${f.play_count} play${f.play_count === 1 ? '' : 's'}` : '';
                             const delBtn = (f.id != null && typeof window.deleteSingleDuplicateItem === 'function')
-                                ? ` <button type="button" class="btn btn-secondary media-detail-delete-file" style="font-size: 0.72rem; padding: 2px 8px; min-height: 32px; color: #f87171; border-color: rgba(239,68,68,0.25);" data-id="${escapeHtml(f.id)}" data-path="${escapeHtml(f.path || '')}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">🗑️ Delete File</button>`
+                                ? ` <button type="button" class="btn btn-secondary btn-sm btn-danger-quiet media-detail-delete-file"  data-id="${escapeHtml(f.id)}" data-path="${escapeHtml(f.path || '')}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">🗑️ Delete File</button>`
                                 : '';
                             return `<div>${escapeHtml(f.resolution || '')}${se} · ${f.quality_score} pts · ${typeof formatGB === 'function' ? formatGB(f.size_bytes) + ' GB' : ''}${playInfo}${delBtn}</div>`;
                         }).join('')}

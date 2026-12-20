@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from datetime import datetime
 from unittest.mock import patch
 
@@ -416,3 +417,26 @@ class TestDuplicatesCachingAndDeleteWorse(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDuplicatesAdminOnly(unittest.TestCase):
+    """The duplicate list carries host file paths: admins only."""
+
+    def tearDown(self):
+        app.dependency_overrides.clear()
+        inventory_module.clear_duplicates_cache()
+
+    def test_plain_user_gets_403(self):
+        inventory_module.clear_duplicates_cache()
+        plain = SimpleNamespace(username="plain", role="user", is_active=True, must_change_password=False)
+        app.dependency_overrides[get_current_user] = lambda: plain
+        resp = TestClient(app).get("/api/v1/inventory/duplicates")
+        self.assertEqual(resp.status_code, 403)
+        self.assertNotIn("path", resp.text.lower().replace("detail", ""))
+
+    def test_admin_gets_200(self):
+        inventory_module.clear_duplicates_cache()
+        admin = SimpleNamespace(username="admin", role="admin", is_active=True, must_change_password=False)
+        app.dependency_overrides[get_current_user] = lambda: admin
+        resp = TestClient(app).get("/api/v1/inventory/duplicates")
+        self.assertEqual(resp.status_code, 200)

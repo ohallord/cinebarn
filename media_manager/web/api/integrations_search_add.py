@@ -461,6 +461,13 @@ async def _queue_pending(db: AsyncSession, user, media_type: str, title: str, pa
             "message": f"Request for \"{title}\" submitted. An admin needs to approve it before it is added."}
 
 
+def _drop_staff_only_options(req, user) -> None:
+    """Quality profile and search_now are request-staff choices; everyone else gets the defaults."""
+    if not perm.has_permission(user, perm.MANAGE_REQUESTS):
+        req.quality_profile_id = None
+        req.search_now = True
+
+
 @router.post("/add")
 async def add_media_to_arr(
     req: AddMediaRequest,
@@ -471,6 +478,7 @@ async def add_media_to_arr(
     Adds a movie or show directly into Radarr or Sonarr with profile and root folder.
     Users without AUTO_APPROVE get a pending request instead (replayed on approval).
     """
+    _drop_staff_only_options(req, user)
     media_type = "movie" if req.type == "movie" else "tv"
     if not await _gate_request(db, user, media_type):
         service_name = "radarr" if media_type == "movie" else "sonarr"
@@ -605,7 +613,7 @@ class SearchTriggerRequest(BaseModel):
 @router.post("/search-trigger")
 async def trigger_media_search(
     req: SearchTriggerRequest,
-    user: User = Depends(get_current_active_user),
+    user: User = Depends(require_permission(perm.MANAGE_REQUESTS)),
     db: AsyncSession = Depends(get_async_db)
 ):
     """
@@ -683,6 +691,7 @@ async def add_movie_by_tmdb_id(
     Radarr's own movie data for that TMDb ID so the correct titleSlug/images/etc. are used.
     Users without AUTO_APPROVE get a pending request instead (replayed on approval).
     """
+    _drop_staff_only_options(req, user)
     if not await _gate_request(db, user, "movie"):
         client, movie_data = await _lookup_movie(db, req.tmdb_id)
         qp, root, qp_name = await _validated_options(client, "radarr", req.quality_profile_id, None)
@@ -773,6 +782,7 @@ async def add_tv_show_by_tmdb_id(
     first, then Sonarr's own lookup service for that tvdb_id.
     Users without AUTO_APPROVE get a pending request instead (replayed on approval).
     """
+    _drop_staff_only_options(req, user)
     if not await _gate_request(db, user, "tv"):
         client, series_data, tvdb_id = await _lookup_series(db, req.tmdb_id)
         qp, root, qp_name = await _validated_options(client, "sonarr", req.quality_profile_id, None)
@@ -832,7 +842,7 @@ async def _execute_add_tv_by_tmdb(req: AddTvByTmdbRequest, user, db: AsyncSessio
 async def get_add_options(
     type: str = Query("movie"),
     db: AsyncSession = Depends(get_async_db),
-    user: User = Depends(get_current_active_user)
+    user: User = Depends(require_permission(perm.MANAGE_REQUESTS))
 ):
     """Quality profiles (and default id) for the add confirmation sheet."""
     service = "radarr" if type == "movie" else "sonarr"
