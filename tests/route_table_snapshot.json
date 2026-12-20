@@ -14,6 +14,13 @@
  },
  {
   "methods": [
+   "GET",
+   "PUT"
+  ],
+  "path": "/api/v1/admin/oidc"
+ },
+ {
+  "methods": [
    "GET"
   ],
   "path": "/api/v1/admin/setup-status"
@@ -48,6 +55,18 @@
  },
  {
   "methods": [
+   "DELETE"
+  ],
+  "path": "/api/v1/admin/users/{user_id}/media-link"
+ },
+ {
+  "methods": [
+   "DELETE"
+  ],
+  "path": "/api/v1/admin/users/{user_id}/oidc-link"
+ },
+ {
+  "methods": [
    "PUT"
   ],
   "path": "/api/v1/admin/users/{user_id}/password"
@@ -58,6 +77,12 @@
    "PUT"
   ],
   "path": "/api/v1/admin/users/{user_id}/permissions"
+ },
+ {
+  "methods": [
+   "DELETE"
+  ],
+  "path": "/api/v1/admin/users/{user_id}/plex-link"
  },
  {
   "methods": [
@@ -85,9 +110,35 @@
  },
  {
   "methods": [
+   "DELETE",
+   "POST"
+  ],
+  "path": "/api/v1/auth/emby/link"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/emby/login"
+ },
+ {
+  "methods": [
    "POST"
   ],
   "path": "/api/v1/auth/forgot-password"
+ },
+ {
+  "methods": [
+   "DELETE",
+   "POST"
+  ],
+  "path": "/api/v1/auth/jellyfin/link"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/jellyfin/login"
  },
  {
   "methods": [
@@ -112,6 +163,54 @@
    "PUT"
   ],
   "path": "/api/v1/auth/me/notifications"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/auth/oidc/callback"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/oidc/complete"
+ },
+ {
+  "methods": [
+   "DELETE"
+  ],
+  "path": "/api/v1/auth/oidc/link"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/oidc/start"
+ },
+ {
+  "methods": [
+   "DELETE"
+  ],
+  "path": "/api/v1/auth/plex/link"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/plex/pin"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/auth/plex/pin/{pin_id}"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/auth/providers"
  },
  {
   "methods": [

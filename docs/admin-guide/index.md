@@ -1,6 +1,6 @@
 ---
 title: Admin guide
-description: Run Reelhouse day to day. Connect services, set paths, manage users, and operate the file mover, cleanup wizard and H.265 worker.
+description: Run Cinebarn day to day. Connect services, set paths, manage users, and operate the file mover, cleanup wizard and H.265 worker.
 ---
 
 # Admin guide

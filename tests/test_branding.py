@@ -1,4 +1,4 @@
-"""The product is called Reelhouse. Guards the user-visible name and brand assets."""
+"""The product is called Cinebarn. Guards the user-visible name and brand assets."""
 import json
 import os
 import re
@@ -31,20 +31,20 @@ def _png_size(path):
     return struct.unpack(">II", head[16:24])
 
 
-class TestReelhouseName(unittest.TestCase):
+class TestCinebarnName(unittest.TestCase):
     def setUp(self):
         self.html = _read(STATIC, "index.html")
 
     def test_index_title_header_and_apple_title(self):
-        self.assertRegex(self.html, r"<title>Reelhouse")
-        self.assertRegex(self.html, r"<span>Reelhouse</span>")
-        self.assertIn('<meta name="apple-mobile-web-app-title" content="Reelhouse">', self.html)
-        self.assertIn("' · Reelhouse'", self.html)
+        self.assertRegex(self.html, r"<title>Cinebarn")
+        self.assertRegex(self.html, r"<span>Cinebarn</span>")
+        self.assertIn('<meta name="apple-mobile-web-app-title" content="Cinebarn">', self.html)
+        self.assertIn("' · Cinebarn'", self.html)
 
     def test_manifest_names(self):
         m = json.loads(_read(STATIC, "manifest.webmanifest"))
-        self.assertEqual(m["name"], "Reelhouse")
-        self.assertEqual(m["short_name"], "Reelhouse")
+        self.assertEqual(m["name"], "Cinebarn")
+        self.assertEqual(m["short_name"], "Cinebarn")
 
     def test_no_old_name_in_user_visible_files(self):
         hits = []
@@ -79,7 +79,7 @@ class TestReelhouseName(unittest.TestCase):
     def test_request_email_uses_new_name(self):
         user = User(username="sam", first_name="Sam")
         subject, body = build_email({"title": "Heat", "media_type": "movie"}, user)
-        self.assertIn("Reelhouse", body)
+        self.assertIn("Cinebarn", body)
         self.assertNotRegex(subject + body, OLD_NAME)
 
 
@@ -105,12 +105,12 @@ class TestBrandAssets(unittest.TestCase):
 
     def test_logo_svg_parses_and_is_labelled(self):
         root = ET.parse(os.path.join(STATIC, "img", "logo.svg")).getroot()
-        self.assertEqual(root.get("aria-label"), "Reelhouse")
+        self.assertEqual(root.get("aria-label"), "Cinebarn")
         self.assertEqual(root.get("role"), "img")
 
     def test_wordmark_svg_parses_and_is_labelled(self):
         root = ET.parse(os.path.join(STATIC, "img", "logo-wordmark.svg")).getroot()
-        self.assertEqual(root.get("aria-label"), "Reelhouse")
+        self.assertEqual(root.get("aria-label"), "Cinebarn")
         self.assertEqual(root.get("role"), "img")
 
 

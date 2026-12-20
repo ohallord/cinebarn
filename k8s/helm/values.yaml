@@ -19,7 +19,7 @@ env:
   WEB_HOST: "0.0.0.0"
   WEB_PORT: "8088"
   RP_ID: "media.local"
-  RP_NAME: "Reelhouse Portal"
+  RP_NAME: "Cinebarn Portal"
   # Set to "true" to use the PostgreSQL secret below instead of the
   # SQLite file at DB_PATH (default: SQLite on the config volume).
   USE_POSTGRES: "false"

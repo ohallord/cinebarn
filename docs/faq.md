@@ -1,13 +1,13 @@
 ---
 title: FAQ
-description: Answers about Reelhouse. Does it download, which media servers work, is a GPU required, can it delete my files, and how it differs from Seerr and Maintainerr.
+description: Answers about Cinebarn. Does it download, which media servers work, is a GPU required, can it delete my files, and how it differs from Seerr and Maintainerr.
 ---
 
 # FAQ
 
-## Does Reelhouse download anything?
+## Does Cinebarn download anything?
 
-No. Radarr, Sonarr and your download client do the downloading. Reelhouse adds titles to Radarr and Sonarr, shows their queues, and files finished downloads.
+No. Radarr, Sonarr and your download client do the downloading. Cinebarn adds titles to Radarr and Sonarr, shows their queues, and files finished downloads.
 
 ## Does it replace Radarr, Sonarr or my media server?
 
