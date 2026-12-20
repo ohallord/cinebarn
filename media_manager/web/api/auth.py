@@ -169,6 +169,10 @@ _totp_user_limiter = SlidingWindowLimiter(20, 60)
 
 
 def reset_rate_limiters() -> None:
+    from media_manager.web.api import plex_signin
+    plex_signin.reset_limiters()
+    from media_manager.web.api import media_signin
+    media_signin.reset_limiters()
     for lim in (_forgot_ip_limiter, _forgot_user_limiter, _verify_ip_limiter, _verify_token_limiter,
                 _totp_user_limiter):
         lim.reset()
@@ -186,6 +190,42 @@ class Verify2FARequest(BaseModel):
     temp_token: str
     code: str
     method: str = "email"  # "email" (emailed code), "totp" (authenticator app) or "recovery"
+
+async def second_factor_challenge(db: AsyncSession, user: User) -> Optional[dict]:
+    """The second-factor challenge for a user who has passed their first factor (password or
+    Plex, Jellyfin or Emby), or None when they have no second factor. Shared by password and Plex sign-in so
+    both always enforce the same rule. Raises 429 when challenges are rate limited."""
+    if user.totp_enabled and user.totp_secret_enc:
+        # Authenticator app: no code is generated or emailed. The challenge only proves the
+        # password step passed; the code itself is checked against the user's TOTP secret.
+        if not await auth_challenges.issue_allowed(db, "totp", user.id):
+            raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again in a few minutes.")
+        temp_token, _unused = await auth_challenges.issue(db, "totp", user.id)
+        return {"status": "requires_2fa", "two_factor_method": "totp", "temp_token": temp_token}
+
+    if user.two_factor_enabled:
+        if not await auth_challenges.issue_allowed(db, "2fa", user.id):
+            raise HTTPException(status_code=429, detail="Too many verification codes requested. Try again in a few minutes.")
+        temp_token, code = await auth_challenges.issue(db, "2fa", user.id)
+
+        logging.info(f"[2FA_CODE] Verification code for user {user.username} sent via {user.two_factor_method}")
+
+        if user.two_factor_method == "email" and user.email:
+            from media_manager.web.services.email import send_email_notification
+            import asyncio
+            asyncio.create_task(send_email_notification(
+                user.email,
+                "Your 2FA Verification Code",
+                f"Hello {user.username},\n\nYour two-factor verification code is: {code}\n\nThis code expires in {CODE_TTL_SECONDS // 60} minutes."
+            ))
+
+        return {
+            "status": "requires_2fa",
+            "two_factor_method": user.two_factor_method,
+            "temp_token": temp_token
+        }
+    return None
+
 
 @router.post("/login")
 async def login(req: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_async_db)):
@@ -217,35 +257,9 @@ async def login(req: LoginRequest, request: Request, response: Response, db: Asy
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
 
-    if user.totp_enabled and user.totp_secret_enc:
-        # Authenticator app: no code is generated or emailed. The challenge only proves the
-        # password step passed; the code itself is checked against the user's TOTP secret.
-        if not await auth_challenges.issue_allowed(db, "totp", user.id):
-            raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again in a few minutes.")
-        temp_token, _unused = await auth_challenges.issue(db, "totp", user.id)
-        return {"status": "requires_2fa", "two_factor_method": "totp", "temp_token": temp_token}
-
-    if user.two_factor_enabled:
-        if not await auth_challenges.issue_allowed(db, "2fa", user.id):
-            raise HTTPException(status_code=429, detail="Too many verification codes requested. Try again in a few minutes.")
-        temp_token, code = await auth_challenges.issue(db, "2fa", user.id)
-
-        logging.info(f"[2FA_CODE] Verification code for user {user.username} sent via {user.two_factor_method}")
-        
-        if user.two_factor_method == "email" and user.email:
-            from media_manager.web.services.email import send_email_notification
-            import asyncio
-            asyncio.create_task(send_email_notification(
-                user.email,
-                "Your 2FA Verification Code",
-                f"Hello {user.username},\n\nYour two-factor verification code is: {code}\n\nThis code expires in {CODE_TTL_SECONDS // 60} minutes."
-            ))
-
-        return {
-            "status": "requires_2fa",
-            "two_factor_method": user.two_factor_method,
-            "temp_token": temp_token
-        }
+    challenge = await second_factor_challenge(db, user)
+    if challenge is not None:
+        return challenge
 
     user.last_login_at = datetime.utcnow()
     await db.commit()
@@ -399,6 +413,8 @@ async def get_me(user: Optional[User] = Depends(get_current_user_optional),
             "permissions": effective_permissions(user),
             "totp_enabled": bool(user.totp_enabled),
             "totp_enrol_required": await totp.enrol_required(db, user),
+            "auth_provider": user.auth_provider,
+            "has_password": bool(user.password_hash),
         }
     }
 

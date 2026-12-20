@@ -1,6 +1,6 @@
 import logging
 import re
-from typing import List, Optional
+from typing import List, Literal, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import delete, func, select
@@ -12,7 +12,7 @@ from media_manager import permissions as perm
 from media_manager.web.api.auth import (
     enforce_admin_totp_policy, get_admin_user, get_current_active_user, revoke_sessions,
 )
-from media_manager.web.services import request_policy, totp
+from media_manager.web.services import media_signin as media_signin_service, plex_signin as plex_signin_service, request_policy, totp
 from media_manager.web.services.auth import hash_password
 
 router = APIRouter(prefix="/api/v1/admin/users", tags=["admin-users"])
@@ -200,7 +200,15 @@ async def admin_reset_user_password(
 # ---- Authenticator app (TOTP): admin view, reset and the admins-must-use-it setting -----
 
 class AuthPolicyRequest(BaseModel):
-    require_totp_for_admins: bool
+    """Every field optional: only the ones sent change."""
+    require_totp_for_admins: Optional[bool] = None
+    require_totp_for_external: Optional[bool] = None
+    plex_signin_enabled: Optional[bool] = None
+    plex_signin_mode: Optional[Literal["link_only", "auto_create"]] = None
+    jellyfin_signin_enabled: Optional[bool] = None
+    jellyfin_signin_mode: Optional[Literal["link_only", "auto_create"]] = None
+    emby_signin_enabled: Optional[bool] = None
+    emby_signin_mode: Optional[Literal["link_only", "auto_create"]] = None
 
 
 @router.get("/auth-policy")
@@ -212,9 +220,49 @@ async def get_auth_policy(admin: User = Depends(get_admin_user), db: AsyncSessio
 async def update_auth_policy(req: AuthPolicyRequest, admin: User = Depends(get_admin_user),
                              db: AsyncSession = Depends(get_async_db)):
     """Default off, so an upgrade cannot lock the owner out. Admin only."""
-    policy = await totp.save_policy(db, req.require_totp_for_admins)
-    logger.warning("[AUTH_POLICY] %s set require_totp_for_admins=%s", admin.username, policy["require_totp_for_admins"])
+    updates = req.model_dump(exclude_none=True)
+    if updates.get("plex_signin_enabled") and not await plex_signin_service.plex_configured(db):
+        raise HTTPException(status_code=400, detail="Set up and enable the Plex integration first.")
+    for name in media_signin_service.PROVIDERS:
+        if updates.get(f"{name}_signin_enabled") and not await media_signin_service.configured(db, name):
+            raise HTTPException(status_code=400, detail=f"Set up and enable the {name.capitalize()} integration first.")
+    policy = await totp.save_policy(db, **updates)
+    logger.warning("[AUTH_POLICY] %s changed %s", admin.username,
+                   ", ".join(f"{k}={policy[k]}" for k in sorted(updates)) or "nothing")
     return policy
+
+
+@router.delete("/{user_id}/plex-link")
+async def admin_unlink_plex(user_id: str, admin: User = Depends(get_admin_user),
+                            db: AsyncSession = Depends(get_async_db)):
+    """Remove a user's linked Plex account (wrong account linked, or the person left)."""
+    user = await _get_user_or_404(db, user_id)
+    if user.auth_provider != "plex":
+        raise HTTPException(status_code=404, detail="That user has no linked Plex account.")
+    user.auth_provider = None
+    user.external_id = None
+    user.external_server_id = None
+    revoke_sessions(user)
+    await db.commit()
+    logger.warning("[PLEX_UNLINK] admin %s unlinked the Plex account of user %s", admin.username, user.username)
+    return {"message": f"Plex account unlinked for '{user.username}'"}
+
+
+@router.delete("/{user_id}/media-link")
+async def admin_unlink_media(user_id: str, admin: User = Depends(get_admin_user),
+                             db: AsyncSession = Depends(get_async_db)):
+    """Remove a user's linked Jellyfin or Emby account."""
+    user = await _get_user_or_404(db, user_id)
+    if user.auth_provider not in media_signin_service.PROVIDERS:
+        raise HTTPException(status_code=404, detail="That user has no linked Jellyfin or Emby account.")
+    provider = user.auth_provider
+    user.auth_provider = None
+    user.external_id = None
+    user.external_server_id = None
+    revoke_sessions(user)
+    await db.commit()
+    logger.warning("[MEDIA_UNLINK] admin %s unlinked the %s account of user %s", admin.username, provider, user.username)
+    return {"message": f"{provider.capitalize()} account unlinked for '{user.username}'"}
 
 
 async def _get_user_or_404(db: AsyncSession, user_id: str) -> User:

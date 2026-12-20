@@ -127,9 +127,195 @@
         try {
             var p = await api('/api/v1/admin/users/auth-policy');
             $('account-require-totp').checked = !!p.require_totp_for_admins;
+            $('account-plex-enabled').checked = !!p.plex_signin_enabled;
+            $('account-plex-mode').value = p.plex_signin_mode === 'auto_create' ? 'auto_create' : 'link_only';
+            MEDIA.forEach(function (pr) {
+                $('account-' + pr + '-enabled').checked = !!p[pr + '_signin_enabled'];
+                $('account-' + pr + '-mode').value = p[pr + '_signin_mode'] === 'auto_create' ? 'auto_create' : 'link_only';
+            });
+            $('account-require-totp-external').checked = !!p.require_totp_for_external;
             box.hidden = false;
         } catch (err) {
             box.hidden = true;
+        }
+    }
+
+    // Jellyfin and Emby: the person types their media-server login to link; nothing is kept.
+    var MEDIA = ['jellyfin', 'emby'];
+    function mediaLabel(pr) { return pr === 'emby' ? 'Emby' : 'Jellyfin'; }
+
+    async function refreshMedia() {
+        var u = window.currentUser;
+        if (!u) return;
+        var prov = {};
+        try { prov = await api('/api/v1/auth/providers'); } catch (err) { prov = {}; }
+        MEDIA.forEach(function (pr) {
+            var box = $('account-' + pr);
+            if (!box) return;
+            var N = mediaLabel(pr);
+            var linked = u.auth_provider === pr;
+            var available = prov[pr] === true;
+            box.hidden = !(available || linked);
+            $('account-' + pr + '-state').textContent = linked
+                ? 'Your ' + N + ' account is linked. You can sign in with the ' + N + ' button.'
+                : 'Link your ' + N + ' account to sign in with your ' + N + ' username and password.';
+            show('account-' + pr + '-link-open', available && !linked && $('account-' + pr + '-link').hidden);
+            show('account-' + pr + '-unlink-open', linked && $('account-' + pr + '-unlink').hidden);
+            if (linked && u.has_password === false) {
+                show('account-' + pr + '-unlink-open', false);
+                $('account-' + pr + '-state').textContent += ' This account has no password, so it cannot be unlinked here.';
+            }
+        });
+    }
+
+    async function linkMedia(pr, e) {
+        e.preventDefault();
+        var form = $('account-' + pr + '-link');
+        try {
+            await api('/api/v1/auth/' + pr + '/link', 'POST',
+                { username: $('account-' + pr + '-link-username').value.trim(), password: $('account-' + pr + '-link-password').value,
+                  portal_password: $('account-' + pr + '-link-portal-password').value });
+            window.currentUser.auth_provider = pr;
+            showToast(mediaLabel(pr) + ' account linked.');
+        } catch (err) {
+            showToast(err.message);
+        }
+        form.reset();
+        show('account-' + pr + '-link', false);
+        refreshMedia();
+    }
+
+    async function unlinkMedia(pr, e) {
+        e.preventDefault();
+        try {
+            await api('/api/v1/auth/' + pr + '/link', 'DELETE', { password: $('account-' + pr + '-unlink-password').value });
+            window.currentUser.auth_provider = null;
+            $('account-' + pr + '-unlink').reset();
+            show('account-' + pr + '-unlink', false);
+            showToast(mediaLabel(pr) + ' account unlinked.');
+            refreshMedia();
+        } catch (err) {
+            showToast(err.message);
+        }
+    }
+
+    function bindMedia(pr) {
+        $('account-' + pr + '-link-open').addEventListener('click', function () {
+            show('account-' + pr + '-link', true);
+            show('account-' + pr + '-link-open', false);
+            $('account-' + pr + '-link-username').focus();
+        });
+        $('account-' + pr + '-link').addEventListener('submit', function (e) { linkMedia(pr, e); });
+        $('account-' + pr + '-link-cancel').addEventListener('click', function () {
+            $('account-' + pr + '-link').reset();
+            show('account-' + pr + '-link', false);
+            refreshMedia();
+        });
+        $('account-' + pr + '-unlink').addEventListener('submit', function (e) { unlinkMedia(pr, e); });
+        $('account-' + pr + '-unlink-open').addEventListener('click', function () {
+            show('account-' + pr + '-unlink', true);
+            show('account-' + pr + '-unlink-open', false);
+            $('account-' + pr + '-unlink-password').focus();
+        });
+        $('account-' + pr + '-unlink-cancel').addEventListener('click', function () {
+            $('account-' + pr + '-unlink').reset();
+            show('account-' + pr + '-unlink', false);
+            refreshMedia();
+        });
+        $('account-' + pr + '-enabled').addEventListener('change', function () {
+            var patch = {};
+            patch[pr + '_signin_enabled'] = this.checked;
+            savePolicy(patch, this, mediaLabel(pr) + ' sign-in is ' + (this.checked ? 'on.' : 'off.'));
+        });
+        $('account-' + pr + '-mode').addEventListener('change', function () {
+            var patch = {};
+            patch[pr + '_signin_mode'] = this.value;
+            savePolicy(patch, this, 'Saved.');
+        });
+    }
+
+    async function refreshPlex() {
+        var u = window.currentUser;
+        var box = $('account-plex');
+        if (!box || !u) return;
+        var linked = u.auth_provider === 'plex';
+        var available = false;
+        try { available = (await api('/api/v1/auth/providers')).plex === true; } catch (err) { available = false; }
+        box.hidden = !(available || linked);
+        $('account-plex-state').textContent = linked
+            ? 'Your Plex account is linked. You can sign in with the Plex button.'
+            : 'Link your Plex account to sign in with it, without a password or emailed code.';
+        show('account-plex-link-open', available && !linked && $('account-plex-link-form').hidden);
+        show('account-plex-unlink-open', linked && $('account-plex-unlink').hidden);
+        if (linked && u.has_password === false) {
+            show('account-plex-unlink-open', false);
+            $('account-plex-state').textContent += ' This account has no password, so it cannot be unlinked here.';
+        }
+    }
+
+    var plexTimer = null;
+    async function pollPlexLink(pinId, popup, deadline) {
+        if (Date.now() > deadline) { $('account-plex-link').disabled = false; showToast('The Plex link timed out.'); refreshPlex(); return; }
+        try {
+            var r = await api('/api/v1/auth/plex/pin/' + encodeURIComponent(pinId));
+            if (r.status === 'pending') {
+                plexTimer = setTimeout(function () { pollPlexLink(pinId, popup, deadline); }, 2000);
+                return;
+            }
+            if (popup && !popup.closed) popup.close();
+            window.currentUser.auth_provider = 'plex';
+            $('account-plex-link').disabled = false;
+            showToast('Plex account linked.');
+            refreshPlex();
+        } catch (err) {
+            if (popup && !popup.closed) popup.close();
+            $('account-plex-link').disabled = false;
+            showToast(err.message);
+            refreshPlex();
+        }
+    }
+
+    async function startPlexLink(e) {
+        e.preventDefault();
+        var popup = window.open('', '_blank');
+        if (popup) popup.opener = null;
+        $('account-plex-link').disabled = true;
+        try {
+            var d = await api('/api/v1/auth/plex/pin', 'POST', { purpose: 'link', password: $('account-plex-link-password').value });
+            $('account-plex-link-form').reset();
+            show('account-plex-link-form', false);
+            if (!popup) { $('account-plex-link').disabled = false; showToast('Allow pop-ups for this site to link Plex.'); return; }
+            popup.location = d.auth_url;
+            pollPlexLink(d.pin_id, popup, Date.now() + (d.expires_in || 900) * 1000);
+        } catch (err) {
+            if (popup) popup.close();
+            $('account-plex-link').disabled = false;
+            showToast(err.message);
+        }
+    }
+
+    async function unlinkPlex(e) {
+        e.preventDefault();
+        try {
+            await api('/api/v1/auth/plex/link', 'DELETE', { password: $('account-plex-unlink-password').value });
+            window.currentUser.auth_provider = null;
+            $('account-plex-unlink').reset();
+            show('account-plex-unlink', false);
+            showToast('Plex account unlinked.');
+            refreshPlex();
+        } catch (err) {
+            showToast(err.message);
+        }
+    }
+
+    async function savePolicy(patch, box, okMsg) {
+        try {
+            await api('/api/v1/admin/users/auth-policy', 'PUT', patch);
+            showToast(okMsg);
+        } catch (err) {
+            if (box.type === 'checkbox') box.checked = !box.checked;
+            showToast(err.message);
+            loadPolicy();
         }
     }
 
@@ -158,6 +344,39 @@
         });
         $('account-recovery-form').addEventListener('submit', regenerate);
         $('account-recovery-cancel').addEventListener('click', function () { resetForms(); refreshSecurity(); });
+        MEDIA.forEach(bindMedia);
+        $('account-plex-link-form').addEventListener('submit', startPlexLink);
+        $('account-plex-link-open').addEventListener('click', function () {
+            show('account-plex-link-form', true);
+            show('account-plex-link-open', false);
+            $('account-plex-link-password').focus();
+        });
+        $('account-plex-link-cancel').addEventListener('click', function () {
+            $('account-plex-link-form').reset();
+            show('account-plex-link-form', false);
+            show('account-plex-link-open', true);
+        });
+        $('account-plex-unlink').addEventListener('submit', unlinkPlex);
+        $('account-plex-unlink-open').addEventListener('click', function () {
+            show('account-plex-unlink', true);
+            show('account-plex-unlink-open', false);
+            $('account-plex-unlink-password').focus();
+        });
+        $('account-plex-unlink-cancel').addEventListener('click', function () {
+            $('account-plex-unlink').reset();
+            show('account-plex-unlink', false);
+            refreshPlex();
+        });
+        $('account-plex-enabled').addEventListener('change', function () {
+            savePolicy({ plex_signin_enabled: this.checked }, this, this.checked ? 'Plex sign-in is on.' : 'Plex sign-in is off.');
+        });
+        $('account-plex-mode').addEventListener('change', function () {
+            savePolicy({ plex_signin_mode: this.value }, this, 'Saved.');
+        });
+        $('account-require-totp-external').addEventListener('change', function () {
+            savePolicy({ require_totp_for_external: this.checked }, this,
+                this.checked ? 'External sign-in now asks for the authenticator app.' : 'External sign-in no longer asks for it.');
+        });
         $('account-require-totp').addEventListener('change', async function () {
             var box = this;
             try {
@@ -190,6 +409,8 @@
         if (user) {
             bindSecurity();
             refreshSecurity();
+            refreshPlex();
+            refreshMedia();
             loadPolicy();
         }
     };

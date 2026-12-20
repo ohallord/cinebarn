@@ -446,6 +446,106 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Sign in with Plex: the button only shows when an admin turned it on and Plex is set up.
+    const plexBtn = document.getElementById('plex-login-btn');
+    let plexTimer = null;
+    function stopPlexPolling() {
+        if (plexTimer) { clearTimeout(plexTimer); plexTimer = null; }
+        if (plexBtn) { plexBtn.disabled = false; plexBtn.textContent = 'Sign in with Plex'; }
+    }
+    async function pollPlex(pinId, popup, deadline) {
+        if (Date.now() > deadline) { stopPlexPolling(); showToast('The Plex sign-in timed out. Try again.'); return; }
+        try {
+            const res = await fetch('/api/v1/auth/plex/pin/' + encodeURIComponent(pinId));
+            const data = await parseApiJson(res);
+            if (!res.ok) throw new Error((data && data.detail) || 'Plex sign-in failed');
+            if (data.status === 'pending') {
+                plexTimer = setTimeout(() => pollPlex(pinId, popup, deadline), 2000);
+                return;
+            }
+            stopPlexPolling();
+            if (popup && !popup.closed) popup.close();
+            if (data.status === 'requires_2fa') {
+                showSecondStep(data);
+            } else if (data.user) {
+                await finishLogin(data.user, !!data.totp_enrol_required);
+            } else {
+                throw new Error('Plex sign-in succeeded but user details are missing.');
+            }
+        } catch (err) {
+            stopPlexPolling();
+            if (popup && !popup.closed) popup.close();
+            showToast(err.message);
+        }
+    }
+    if (plexBtn) {
+        fetch('/api/v1/auth/providers').then(parseApiJson).then(p => {
+            plexBtn.hidden = !(p && p.plex === true);
+        }).catch(() => { plexBtn.hidden = true; });
+        plexBtn.addEventListener('click', async () => {
+            // Open the window inside the click so pop-up blockers allow it, then point it at plex.tv.
+            const popup = window.open('', '_blank');
+            if (popup) popup.opener = null;
+            plexBtn.disabled = true;
+            plexBtn.textContent = 'Waiting for Plex...';
+            try {
+                const res = await fetch('/api/v1/auth/plex/pin', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ purpose: 'login' })
+                });
+                const data = await parseApiJson(res);
+                if (!res.ok) throw new Error((data && data.detail) || 'Plex sign-in failed');
+                if (!popup) { showToast('Allow pop-ups for this site to sign in with Plex.'); stopPlexPolling(); return; }
+                popup.location = data.auth_url;
+                pollPlex(data.pin_id, popup, Date.now() + (data.expires_in || 900) * 1000);
+            } catch (err) {
+                if (popup) popup.close();
+                stopPlexPolling();
+                showToast(err.message);
+            }
+        });
+    }
+
+    // Sign in with Jellyfin / Emby: the buttons only show when an admin turned them on. They use the
+    // username and password typed in the form above, which the portal passes to the media server once.
+    // Nothing is kept: the fields are cleared as soon as the answer is back.
+    ['jellyfin', 'emby'].forEach(function (provider) {
+        const btn = document.getElementById(provider + '-login-btn');
+        if (!btn) return;
+        const label = provider === 'emby' ? 'Emby' : 'Jellyfin';
+        fetch('/api/v1/auth/providers').then(parseApiJson).then(p => {
+            btn.hidden = !(p && p[provider] === true);
+        }).catch(() => { btn.hidden = true; });
+        btn.addEventListener('click', async () => {
+            const username = document.getElementById('login-username').value.trim();
+            const password = document.getElementById('login-password').value;
+            if (!username || !password) { showToast('Enter your ' + label + ' username and password above first.'); return; }
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/v1/auth/' + provider + '/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: username, password: password })
+                });
+                const data = await parseApiJson(res);
+                document.getElementById('login-password').value = '';
+                if (!res.ok) throw new Error((data && data.detail) || label + ' sign-in failed');
+                if (data.status === 'requires_2fa') {
+                    showSecondStep(data);
+                } else if (data.user) {
+                    await finishLogin(data.user, !!data.totp_enrol_required);
+                } else {
+                    throw new Error(label + ' sign-in succeeded but user details are missing.');
+                }
+            } catch (err) {
+                showToast(err.message);
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    });
+
     const forgotLink = document.getElementById('forgot-password-link');
     if (forgotLink) {
         forgotLink.addEventListener('click', (e) => {
