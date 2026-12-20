@@ -20,11 +20,35 @@ window.loadAdminIntegrations = async function() {
 
         renderAdminIntegrations(data.configs, container);
         window.loadAdminPlaybackSources();
+        let openName = null;
+        try { openName = sessionStorage.getItem('mm_open_integration'); sessionStorage.removeItem('mm_open_integration'); } catch (e) { /* ignore */ }
+        if (openName && document.getElementById('integration-form-' + openName)) window.toggleIntegration(openName);
         if (typeof window.refreshWatcherHeartbeat === 'function') window.refreshWatcherHeartbeat();
     } catch (err) {
         container.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
     }
 };
+
+// Raw status enums become plain words; the enum itself is never shown.
+const STATUS_LABELS = {
+    NOT_CONFIGURED: 'Not connected',
+    UNKNOWN: 'Not checked yet',
+    HEALTHY: 'Connected',
+    UNREACHABLE: "Can't reach it",
+    ERROR: 'Error',
+};
+function statusLabel(status) {
+    return STATUS_LABELS[status] || String(status || '').replace(/_/g, ' ').toLowerCase();
+}
+
+// Turn a raw OS error from the directory check into a sentence for people.
+function friendlyDirError(raw) {
+    const text = String(raw || '');
+    if (/Errno 2|No such file/i.test(text)) return "This folder doesn't exist on the server";
+    if (/Errno 13|Permission denied/i.test(text)) return "The server isn't allowed to read this folder";
+    if (/Errno 20|Not a directory/i.test(text)) return 'This path is not a folder';
+    return "Can't read this folder";
+}
 
 function renderAdminIntegrations(configs, container) {
     const services = [
@@ -36,10 +60,12 @@ function renderAdminIntegrations(configs, container) {
         { name: 'email', title: 'Email', defaultUrl: 'smtp.example.com:587:you@example.com:true', keyHelp: 'Google App Password or SMTP Authentication Password' },
         { name: 'syncthing', title: 'Syncthing', defaultUrl: 'http://127.0.0.1:8384', keyHelp: 'Syncthing API Key (Actions -> Settings -> GUI -> API Key)' }
     ];
+    // SABnzbd belongs to the Downloads module; hide it while that is off.
+    const visible = services.filter(srv => srv.name !== 'sabnzbd' || window.featureEnabled('downloads'));
     const configMap = {};
     (configs || []).forEach(c => configMap[c.service_name] = c);
 
-    container.innerHTML = services.map(srv => {
+    container.innerHTML = visible.map(srv => {
         const conf = configMap[srv.name] || { api_url: srv.defaultUrl, api_key: '', enabled: false, status: 'NOT_CONFIGURED' };
         const statusBadgeClass = conf.status === 'HEALTHY' ? 'badge-4k' : (conf.status === 'UNREACHABLE' ? 'badge-sd' : 'badge-sd');
         const displayUrl = conf.api_url || srv.defaultUrl;
@@ -123,8 +149,9 @@ function integrationRow(srv, statusClass, status, fields, onsubmit) {
         <div class="section-card mb-3" id="integration-card-${srv.name}">
             <button type="button" class="integration-row" onclick="window.toggleIntegration('${srv.name}')">
                 <span>${srv.title}</span>
-                <span class="badge ${statusClass}" id="badge-${srv.name}">${status}</span>
+                <span class="badge ${statusClass}" id="badge-${srv.name}">${statusLabel(status)}</span>
             </button>
+            ${status === 'NOT_CONFIGURED' ? `<button type="button" class="btn btn-primary btn-sm touch-44" style="margin-top: 0.5rem;" onclick="window.toggleIntegration('${srv.name}')">Connect ${srv.title}</button>` : ''}
             <form id="integration-form-${srv.name}" class="integration-form" hidden onsubmit="${submit}">
                 ${fields}
             </form>
@@ -410,7 +437,7 @@ window.loadAdminDirectories = async function() {
 
 function renderDirectoriesList(directories, container) {
     if (!directories || directories.length === 0) {
-        container.innerHTML = `<p class="muted">No directories configured. System falls back to default config paths.</p>`;
+        container.innerHTML = `<p class="muted">No library paths yet. Add the folder your movies or shows live in, for example /media/movies.</p>`;
         return;
     }
 
@@ -420,28 +447,27 @@ function renderDirectoriesList(directories, container) {
                 const ds = d.disk_space || {};
                 let pillHtml = '';
                 let progressHtml = '';
-                let pillBg = 'rgba(255,255,255,0.1)';
-                let pillFg = 'var(--text-secondary)';
+                let pillCls = 'free-badge-ok';
+                let barColor = 'var(--status-available)';
 
                 if (ds.error) {
-                    pillHtml = `<span style="font-size: 0.75rem; color: #ef4444; font-weight: 500;">⚠️ ${escapeHtml(ds.error)}</span>`;
+                    pillHtml = `<span style="font-size: 0.75rem; color: var(--status-declined); font-weight: 500;">⚠️ ${escapeHtml(friendlyDirError(ds.error))}</span>`;
                 } else if (ds.total) {
                     const freePct = ds.free_percent;
                     const usedPct = (100 - freePct).toFixed(1);
-                    pillBg = '#22c55e'; // Green
-                    pillFg = '#ffffff';
                     if (freePct <= 10.0) {
-                        pillBg = '#ef4444'; // Red
+                        pillCls = 'free-badge-crit';
+                        barColor = 'var(--status-declined)';
                     } else if (freePct <= 15.0) {
-                        pillBg = '#eab308'; // Yellow
-                        pillFg = '#000000';
+                        pillCls = 'free-badge-low';
+                        barColor = 'var(--status-pending)';
                     }
                     const freeStr = formatBytes(ds.free);
                     const usedStr = formatBytes(ds.used);
                     const totalStr = formatBytes(ds.total);
                     
                     pillHtml = `
-                        <span class="badge" style="background: ${pillBg}; color: ${pillFg}; font-size: 0.75rem; padding: 4px 10px; border-radius: 4px; font-weight: 600; display: inline-flex; align-items: center;" title="Total: ${totalStr} | Free: ${freeStr}">
+                        <span class="free-badge ${pillCls}" title="Total: ${totalStr} | Free: ${freeStr}">
                             ${freePct}% free
                         </span>
                     `;
@@ -449,7 +475,7 @@ function renderDirectoriesList(directories, container) {
                     progressHtml = `
                         <div style="display: flex; flex-direction: column; gap: 0.2rem; flex: 1; max-width: 250px; min-width: 120px;">
                             <div style="background: rgba(255,255,255,0.06); height: 6px; border-radius: 999px; overflow: hidden;">
-                                <div style="width: ${usedPct}%; height: 100%; background: ${pillBg}; border-radius: 999px;"></div>
+                                <div style="width: ${usedPct}%; height: 100%; background: ${barColor}; border-radius: 999px;"></div>
                             </div>
                             <div style="display: flex; justify-content: space-between; font-size: 0.68rem; color: var(--text-secondary); font-weight: 500;">
                                 <span>${usedStr} used</span>
@@ -472,7 +498,7 @@ function renderDirectoriesList(directories, container) {
                             ${pillHtml}
                             ${d.id === 'default' ? 
                               `<span class="badge badge-sd" style="font-size: 0.65rem; padding: 4px 8px; border-radius: 4px;">Config Default</span>` : 
-                              `<button class="btn btn-secondary btn-sm touch-44" onclick="removeMonitoredDirectory('${d.id}')" style="color: var(--danger); border-color: rgba(239, 68, 68, 0.2); background: rgba(239, 68, 68, 0.05); padding: 4px 10px; font-size: 0.72rem; font-weight: 600;">🗑️ Remove</button>`
+                              `<button class="btn btn-secondary btn-sm btn-danger-quiet touch-44" onclick="removeMonitoredDirectory('${d.id}')" style="font-weight: 600;">🗑️ Remove</button>`
                             }
                         </div>
                     </div>

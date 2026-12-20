@@ -20,6 +20,10 @@ async function loadUpcomingTvList(days) {
         const res = await fetch(`/api/v1/integrations/upcoming-tv?${query}`);
         const data = await res.json();
 
+        if (window.isTmdbMissingError(res, data)) {
+            window.renderTmdbNotConnected(container, data.detail);
+            return;
+        }
         if (!res.ok) {
             container.innerHTML = `<div class="section-card" style="text-align: center;"><p class="error-msg">${escapeHtml(data.detail || 'Failed to load upcoming TV shows.')}</p></div>`;
             return;

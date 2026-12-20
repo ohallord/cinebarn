@@ -258,7 +258,8 @@ Resolution order: env `MM_DISABLED_FEATURES` (comma list, forces off, cannot be 
 Mechanics:
 - `require_feature(key)` is a dependency that answers 404 when the module is off. It is attached at router level to the transcode, transcode-worker, cleanup, redownload and playback routers, and per route to the duplicate routes (inventory) and the download-stack routes (`integrations_downloads.py`). It is listed after the auth dependency, so unauthenticated callers still get 401/403.
 - Schedulers: `playback_sync_scheduler` and `transcode_scheduler` re-read the flag on every tick (`effective(fresh=True)`), so toggling needs no restart. `transcode_scheduler` serves two modules: `run_transcode_housekeeping(transcode, alerts)` runs queue upkeep for `transcode` and health alerts for `downloads`. A module forced off by env never starts its loop (lifespan skips it; both `transcode` and `downloads` off skips the housekeeping loop).
-- API: `GET /api/v1/features` (any signed-in user) returns `{features, forced_off, catalog}`; `PUT /api/v1/admin/features` (admin) takes `{"features": {key: bool}}`: unknown key 400, key forced off by env 409, non-bool 422.
+- API: `GET /api/v1/features` (any signed-in user) returns `{features, forced_off, catalog, tmdb_configured}` (`tmdb_configured` lets non-admins lose the Calendar, Coming Soon and Trending tabs when no TMDb key is set); `PUT /api/v1/admin/features` (admin) takes `{"features": {key: bool}}`: unknown key 400, key forced off by env 409, non-bool 422.
+- First-run checklist: `GET /api/v1/admin/setup-status` (`get_admin_user`, `web/api/setup_status.py`) returns booleans for `radarr`, `sonarr`, `tmdb`, `sabnzbd`, `request_policy`, `watcher_seen`, `complete` and counts `library_paths`, `users`, all from local tables (no external call). `setup_checklist.js` renders the "Get started" card on Library and at the top of Setup (admins only, dismissed per browser via localStorage `mm_setup_card_dismissed`, collapsed to "Setup complete" when done). The Setup "Host watcher" card stays hidden until a heartbeat has arrived; Connections show "Not connected" instead of the raw `NOT_CONFIGURED`; Paths turns OS errors into plain sentences; H.265 step state comes from probe coverage and the dry-run item count.
 - Frontend: `auth.js` loads the map next to `/auth/me` (`window.features`, `featureEnabled(key)`, `FEATURE_VIEWS`); `[data-feature]` nav links and cards are hidden, `navigateTo()` refuses disabled views. The panel is `admin_features.js` on the Setup page. The API stays the authority; the UI fails open if the map cannot load.
 
 | Key | Routes (404 when off) | Background work | Page |
@@ -574,7 +575,7 @@ flowchart TD
 ```
 
 - **Admin-only**: Setup, Paths, Users, Playback, Cleanup, H.265 Migration,
-  Downloads, Duplicates, and Logs sit under the Admin nav. On a phone (<=768px)
+  Downloads, Duplicates, and Logs sit under the Admin nav. On a phone (<=700px)
   the bottom bar holds five tabs (Library, Find, Requests, Calendar, More); Help
   and the Admin pages live on the More page (`view-more`, `more.js`), which stays
   lit for them. The top bar collapses to the per-view `.top-header`, a slim sticky
@@ -589,7 +590,7 @@ flowchart TD
   and the vertical `#az-jump-strip` as a fixed right-edge index with drag scrub.
   Coming Soon and Search heroes collapse to one row and Search scrolls results
   into view; Users cards put Delete in a `details.user-overflow` menu. `.touch-44`
-  gives 44px targets. Desktop (>768px) is unchanged.
+  gives 44px targets. Desktop (>700px) is unchanged.
   Installable (phase 4): `GET /manifest.webmanifest` (app.py, served from the root
   as `application/manifest+json` so its scope is `/`) declares `display: standalone`
   and the 192/512/maskable icons in `static/img/`. `index.html` carries a

@@ -31,7 +31,7 @@ class TestRequestsAdminWiring(unittest.TestCase):
     def test_admin_only_views_unchanged(self):
         views = re.search(r"ADMIN_ONLY_VIEWS = \[([^\]]*)\]", self.auth).group(1)
         listed = re.findall(r"'([^']+)'", views)
-        self.assertEqual(listed, ["admin", "paths", "users", "playback", "cleanup", "transcode", "downloads", "duplicates", "logs"])
+        self.assertEqual(listed, ["admin", "paths", "users", "playback", "cleanup", "transcode", "downloads", "duplicates", "modules", "logs"])
         self.assertNotIn("requests-admin", listed)
         self.assertIn("PERMISSION_VIEWS = { 'requests-admin': 4 }", self.auth)
         self.assertIn("querySelectorAll('[data-perm]')", self.auth)

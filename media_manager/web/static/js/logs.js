@@ -37,12 +37,12 @@ function appendLogLine(container, logItem) {
     }
 
     // Colorize log levels
-    let levelColor = 'var(--text-secondary)';
-    if (logItem.level === 'ERROR') levelColor = 'var(--danger)';
-    else if (logItem.level === 'WARNING') levelColor = 'var(--warning)';
-    else if (logItem.level === 'INFO') levelColor = 'var(--success)';
+    let levelClass = '';
+    if (logItem.level === 'ERROR') levelClass = 'log-lvl-error';
+    else if (logItem.level === 'WARNING') levelClass = 'log-lvl-warning';
+    else if (logItem.level === 'INFO') levelClass = 'log-lvl-info';
 
-    line.innerHTML = `<span style="color: var(--text-secondary);">[${timeStr}]</span> <span style="color: ${levelColor}; font-weight: bold;">[${logItem.level || 'INFO'}]</span> <span style="color: var(--accent-color);">${logItem.event_tag || ''}</span> <span>${escapeHtml(logItem.message || '')}</span>`;
+    line.innerHTML = `<span style="color: var(--text-secondary);">[${timeStr}]</span> <span class="${levelClass}" style="font-weight: bold;">[${logItem.level || 'INFO'}]</span> <span style="color: var(--accent-color);">${logItem.event_tag || ''}</span> <span>${escapeHtml(logItem.message || '')}</span>`;
     container.appendChild(line);
 }
 

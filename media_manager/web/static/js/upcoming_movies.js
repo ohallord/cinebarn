@@ -1,7 +1,7 @@
 // Upcoming Theatrical Movies (powered by TMDb) - list & one-click add to Radarr
 let activeUpcomingDays = 30;
 let activeUpcomingType = 'movie';
-window.activeUpcomingView = window.matchMedia('(max-width: 768px)').matches ? 'list' : 'calendar';
+window.activeUpcomingView = window.matchMedia('(max-width: 700px)').matches ? 'list' : 'calendar';
 
 // Month currently shown by the Calendar view (shared across the Movies/TV
 // type tabs - and with upcoming_tv.js via window, since flipping type while
@@ -105,6 +105,10 @@ async function loadUpcomingMoviesList() {
         const res = await fetch(`/api/v1/integrations/upcoming-movies?${query}`);
         const data = await res.json();
 
+        if (window.isTmdbMissingError(res, data)) {
+            window.renderTmdbNotConnected(container, data.detail);
+            return;
+        }
         if (!res.ok) {
             container.innerHTML = `<div class="section-card" style="text-align: center;"><p class="error-msg">${escapeHtml(data.detail || 'Failed to load upcoming movies.')}</p></div>`;
             return;

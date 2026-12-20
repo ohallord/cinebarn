@@ -145,7 +145,7 @@ function openDeclineDialog(id, title) {
 }
 
 function setRequestsBadge(n) {
-    ['requests-admin-badge', 'requests-admin-badge-more'].forEach(id => {
+    ['requests-admin-badge', 'requests-admin-badge-more', 'requests-admin-badge-tab', 'requests-admin-badge-chip'].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
         el.textContent = n > 99 ? '99+' : String(n);
