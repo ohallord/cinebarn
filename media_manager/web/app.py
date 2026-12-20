@@ -13,6 +13,9 @@ from media_manager.logger import setup_logging
 from media_manager.web.api.inventory import router as inventory_router
 from media_manager.web.api.auth import router as auth_router
 from media_manager.web.api.totp import router as totp_router
+from media_manager.web.api.plex_signin import router as plex_signin_router
+from media_manager.web.api.media_signin import router as media_signin_router
+from media_manager.web.api.oidc_signin import router as oidc_signin_router, admin_router as oidc_admin_router
 from media_manager.web.api.admin_users import router as admin_users_router
 from media_manager.web.api.features import router as features_router
 from media_manager.web.api.setup_status import router as setup_status_router
@@ -105,6 +108,10 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.include_router(inventory_router)
 app.include_router(auth_router)
 app.include_router(totp_router)
+app.include_router(plex_signin_router)
+app.include_router(media_signin_router)
+app.include_router(oidc_signin_router)
+app.include_router(oidc_admin_router)
 app.include_router(admin_users_router)
 app.include_router(features_router)
 app.include_router(setup_status_router)
