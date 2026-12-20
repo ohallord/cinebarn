@@ -182,6 +182,9 @@ _USERS_COLUMNS = [
     ("two_factor_enabled", "BOOLEAN DEFAULT 0"),
     ("last_login_at", "DATETIME"),
     ("must_change_password", "BOOLEAN DEFAULT 0"),
+    ("totp_secret_enc", "TEXT"),
+    ("totp_enabled", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("totp_last_step", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 # Every pod runs the schema init at startup (and the CLI runs it per command). On Postgres

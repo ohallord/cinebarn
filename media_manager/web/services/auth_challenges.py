@@ -174,6 +174,33 @@ async def verify(db: AsyncSession, flow: str, temp_token: str, code: str,
     return user_id
 
 
+async def claim(db: AsyncSession, flow: str, temp_token: str,
+                invalid_detail: str, wrong_detail: str) -> str:
+    """Like verify() for flows whose proof is checked elsewhere (TOTP: the code is validated
+    against the user's authenticator secret, not against a stored hash). Spends one guess
+    from the token's budget atomically and returns the user id; the caller must then
+    consume() the token on success. Decoys, forged and spent tokens fail as in verify()."""
+    kind, issued = _classify(temp_token)
+    if kind is None or issued + CODE_TTL_SECONDS <= time.time():
+        raise HTTPException(status_code=400, detail=invalid_detail)
+    if kind == "d":
+        raise HTTPException(status_code=400, detail=wrong_detail)
+    token_id = hash_token(temp_token)
+    row = (await db.execute(select(AuthChallenge).where(
+        AuthChallenge.id == token_id, AuthChallenge.flow == flow))).scalar_one_or_none()
+    if row is None or row.expires_at <= datetime.utcnow():
+        raise HTTPException(status_code=400, detail=invalid_detail)
+    spent = await db.execute(
+        update(AuthChallenge)
+        .where(AuthChallenge.id == token_id, AuthChallenge.attempts < MAX_CODE_ATTEMPTS)
+        .values(attempts=AuthChallenge.attempts + 1)
+    )
+    await db.commit()
+    if spent.rowcount != 1:
+        raise HTTPException(status_code=400, detail=wrong_detail)
+    return row.user_id
+
+
 async def consume(db: AsyncSession, temp_token: str) -> bool:
     """Delete the challenge. True for exactly one caller, even across replicas."""
     res = await db.execute(delete(AuthChallenge).where(AuthChallenge.id == hash_token(temp_token)))

@@ -11,6 +11,8 @@ description: Manage Reelhouse accounts, passkeys and 2FA, understand the fail-cl
 
 Sign-in supports passwords, WebAuthn passkeys and 2FA. After an admin changes a password, that user must set a new one. Changing a password signs out every other session. Disabled accounts cannot sign in.
 
+**Authenticator app.** Anyone can turn on an authenticator app (Google Authenticator, 1Password, Aegis and similar) under Account > Security: scan the QR code, confirm with one code, and save the 10 single-use recovery codes. From then on sign-in asks for the app code instead of an emailed code. Turning it off needs the password and a code. If someone loses their phone and recovery codes, open their entry in Users and choose **Reset authenticator app** (it is logged). Under Account > Security an admin can also switch on **Require an authenticator app for admin accounts**; it is off by default, so set up your own first. When it is on, an admin without an authenticator app is blocked from admin pages by the server (403 `totp_enrol_required`) until they enrol. Enabling an authenticator app signs out the user's other sessions. Keep `JWT_SECRET` constant: if it is rotated or lost, every authenticator user is locked out until you run `python3 main.py totp-reset <username> --yes` on the host (dry run without `--yes`).
+
 ## Permissions, approval and quotas
 
 Each user has a set of permissions: add titles, auto-approve, manage requests, manage library, transcode, manage users and admin. Admins hold all of them. After an upgrade every existing user keeps adding directly (add plus auto-approve), so nothing changes until you lower it.

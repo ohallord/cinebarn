@@ -173,5 +173,46 @@ def reset_password(username, password):
     finally:
         session.close()
 
+@cli.command(name="totp-reset")
+@click.argument("username")
+@click.option("--yes", is_flag=True, help="Actually clear the user's authenticator app (default is a dry run).")
+def totp_reset(username, yes):
+    """Clear a user's authenticator app (secret, recovery codes) and sign them out. Dry run unless --yes.
+
+    Needed for every authenticator user after JWT_SECRET is rotated or lost.
+    """
+    from media_manager.database import SyncSessionLocal
+    from media_manager.models import RecoveryCode, User
+
+    session = SyncSessionLocal()
+    try:
+        user = session.query(User).filter(User.username == username).first()
+        if not user:
+            click.echo(f"No such user '{username}'.")
+            raise SystemExit(1)
+        codes = session.query(RecoveryCode).filter(RecoveryCode.user_id == user.id).count()
+        click.echo(f"{username}: totp_enabled={bool(user.totp_enabled)}, secret stored={bool(user.totp_secret_enc)}, "
+                   f"{codes} recovery code(s)")
+        if not yes:
+            click.echo("Dry run: would clear totp_enabled, totp_secret_enc, totp_last_step and the recovery codes, "
+                       "and sign the user out (pass --yes to apply).")
+            return
+        session.query(RecoveryCode).filter(RecoveryCode.user_id == user.id).delete()
+        user.totp_enabled = False
+        user.totp_secret_enc = None
+        user.totp_last_step = 0
+        user.token_version = (user.token_version or 0) + 1
+        session.commit()
+        logging.warning("[TOTP_RESET] user=%s reset by cli (host operator)", username)
+        click.echo(f"Authenticator app cleared for '{username}'.")
+    except SystemExit:
+        raise
+    except Exception as e:
+        session.rollback()
+        click.echo(f"Error: {e}")
+        raise SystemExit(1)
+    finally:
+        session.close()
+
 if __name__ == "__main__":
     cli()

@@ -46,9 +46,9 @@ file. Search covers the local library and Radarr/Sonarr in one box. Remote
 lookups are time-boxed, so a broad query returns JSON before a reverse proxy
 gives up on it.
 
-On a phone the library is a three-column poster grid. Resolution, sort order
+On a phone the library is a two-column poster grid. Resolution, sort order
 and the scoring guide sit behind one Filter chip that opens a bottom sheet, and
-an A–Z index runs down the right edge. Add to Home Screen installs the portal
+a Jump to letter control replaces the A–Z index. Add to Home Screen installs the portal
 as a full-screen app in its own colours.
 
 ### Duplicate ranking

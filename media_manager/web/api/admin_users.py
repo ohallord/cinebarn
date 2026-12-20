@@ -1,18 +1,22 @@
+import logging
 import re
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from media_manager.database import get_async_db
-from media_manager.models import User
+from media_manager.models import RecoveryCode, User
 from media_manager import permissions as perm
-from media_manager.web.api.auth import get_admin_user, get_current_active_user, revoke_sessions
-from media_manager.web.services import request_policy
+from media_manager.web.api.auth import (
+    enforce_admin_totp_policy, get_admin_user, get_current_active_user, revoke_sessions,
+)
+from media_manager.web.services import request_policy, totp
 from media_manager.web.services.auth import hash_password
 
 router = APIRouter(prefix="/api/v1/admin/users", tags=["admin-users"])
+logger = logging.getLogger(__name__)
 
 class CreateUserRequest(BaseModel):
     username: str
@@ -53,6 +57,7 @@ class UpdateUserRequest(BaseModel):
 
 @router.get("")
 async def list_users(current_user: User = Depends(get_current_active_user), db: AsyncSession = Depends(get_async_db)):
+    await enforce_admin_totp_policy(db, current_user)
     if current_user.role == "admin":
         result = await db.execute(select(User).order_by(User.username.asc()))
         users = result.scalars().all()
@@ -70,6 +75,7 @@ async def list_users(current_user: User = Depends(get_current_active_user), db: 
                 "role": u.role,
                 "two_factor_method": u.two_factor_method,
                 "two_factor_enabled": u.two_factor_enabled,
+                "totp_enabled": bool(u.totp_enabled),
                 "is_active": u.is_active,
                 "created_at": u.created_at.isoformat() + "Z" if u.created_at else None,
                 "last_login_at": u.last_login_at.isoformat() + "Z" if u.last_login_at else None,
@@ -191,10 +197,66 @@ async def admin_reset_user_password(
     await db.commit()
     return {"message": f"Password for user '{user.username}' reset successfully"}
 
+# ---- Authenticator app (TOTP): admin view, reset and the admins-must-use-it setting -----
+
+class AuthPolicyRequest(BaseModel):
+    require_totp_for_admins: bool
+
+
+@router.get("/auth-policy")
+async def get_auth_policy(admin: User = Depends(get_admin_user), db: AsyncSession = Depends(get_async_db)):
+    return await totp.get_policy(db)
+
+
+@router.put("/auth-policy")
+async def update_auth_policy(req: AuthPolicyRequest, admin: User = Depends(get_admin_user),
+                             db: AsyncSession = Depends(get_async_db)):
+    """Default off, so an upgrade cannot lock the owner out. Admin only."""
+    policy = await totp.save_policy(db, req.require_totp_for_admins)
+    logger.warning("[AUTH_POLICY] %s set require_totp_for_admins=%s", admin.username, policy["require_totp_for_admins"])
+    return policy
+
+
+async def _get_user_or_404(db: AsyncSession, user_id: str) -> User:
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    return user
+
+
+@router.get("/{user_id}/totp")
+async def admin_get_user_totp(user_id: str, admin: User = Depends(get_admin_user),
+                              db: AsyncSession = Depends(get_async_db)):
+    user = await _get_user_or_404(db, user_id)
+    remaining = (await db.execute(select(func.count()).select_from(RecoveryCode).where(
+        RecoveryCode.user_id == user.id, RecoveryCode.used_at.is_(None)))).scalar() or 0
+    return {"totp_enabled": bool(user.totp_enabled), "recovery_codes_remaining": remaining}
+
+
+@router.post("/{user_id}/totp/reset")
+async def admin_reset_user_totp(user_id: str, admin: User = Depends(get_admin_user),
+                                db: AsyncSession = Depends(get_async_db)):
+    """Remove a user's authenticator app (lost phone). They sign in with the old method and
+    can enrol again. Logged, and their other sessions are signed out."""
+    user = await _get_user_or_404(db, user_id)
+    was_enabled = bool(user.totp_enabled)
+    user.totp_enabled = False
+    user.totp_secret_enc = None
+    user.totp_last_step = 0
+    await db.execute(delete(RecoveryCode).where(RecoveryCode.user_id == user.id))
+    revoke_sessions(user)
+    await db.commit()
+    logger.warning("[TOTP_RESET] admin %s reset the authenticator app of user %s (was enabled: %s)",
+                   admin.username, user.username, was_enabled)
+    return {"message": f"Authenticator app removed for '{user.username}'"}
+
+
 # ---- Permissions, quotas and request policy ---------------------------------
 
 class UpdateUserPermissionsRequest(BaseModel):
     permissions: Optional[int] = None
+    # The ADMIN bit is only honoured when this is "admin" (the editor's Account type).
+    role: Optional[str] = None
     # Explicit null clears the override (falls back to the global limit); 0 = unlimited.
     quota_movie: Optional[int] = None
     quota_tv: Optional[int] = None
@@ -225,6 +287,7 @@ async def get_request_policy(
     actor: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_async_db),
 ):
+    await enforce_admin_totp_policy(db, actor)
     if not _can_manage_users(actor):
         raise HTTPException(status_code=403, detail="Not authorized")
     return await request_policy.get_policy(db)
@@ -256,6 +319,7 @@ async def get_user_permissions(
     actor: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_async_db),
 ):
+    await enforce_admin_totp_policy(db, actor)
     if actor.id != user_id and not _can_manage_users(actor):
         raise HTTPException(status_code=403, detail="Not authorized")
     user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
@@ -275,8 +339,9 @@ async def update_user_permissions(
     Change a user's permission bits and/or quota overrides.
     Rules: admin, or MANAGE_USERS acting on a non-admin; never your own account;
     you can only grant or revoke bits you hold yourself; ADMIN and MANAGE_USERS
-    can only be granted or revoked by an admin; granting ADMIN also sets role=admin.
+    can only be granted or revoked by an admin; granting ADMIN also sets role=admin and requires role=admin in the request.
     """
+    await enforce_admin_totp_policy(db, actor)
     if not _can_manage_users(actor):
         raise HTTPException(status_code=403, detail="Not authorized to change permissions")
     if actor.id == user_id:
@@ -302,6 +367,8 @@ async def update_user_permissions(
                 raise HTTPException(status_code=403, detail="Only an admin can grant or revoke ADMIN or MANAGE_USERS")
             if changed & ~perm.effective_permissions(actor):
                 raise HTTPException(status_code=403, detail="You cannot grant or revoke a permission you do not have")
+        if new_bits & perm.ADMIN and req.role != "admin":
+            raise HTTPException(status_code=400, detail="Choose Account type Admin to grant admin.")
         if new_bits & perm.ADMIN:
             user.role = "admin"
             user.permissions = perm.ALL
@@ -323,6 +390,7 @@ async def update_user(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_async_db)
 ):
+    await enforce_admin_totp_policy(db, current_user)
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if not user:
@@ -386,6 +454,7 @@ async def delete_user(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_async_db)
 ):
+    await enforce_admin_totp_policy(db, current_user)
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if not user:

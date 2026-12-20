@@ -14,10 +14,23 @@
  },
  {
   "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/admin/setup-status"
+ },
+ {
+  "methods": [
    "GET",
    "POST"
   ],
   "path": "/api/v1/admin/users"
+ },
+ {
+  "methods": [
+   "GET",
+   "PUT"
+  ],
+  "path": "/api/v1/admin/users/auth-policy"
  },
  {
   "methods": [
@@ -51,6 +64,18 @@
    "PUT"
   ],
   "path": "/api/v1/admin/users/{user_id}/role"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/admin/users/{user_id}/totp"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/admin/users/{user_id}/totp/reset"
  },
  {
   "methods": [
@@ -93,6 +118,36 @@
    "POST"
   ],
   "path": "/api/v1/auth/reset-password"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/totp/disable"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/totp/enable"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/totp/recovery-codes"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/totp/setup"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/auth/totp/status"
  },
  {
   "methods": [

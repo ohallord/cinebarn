@@ -11,9 +11,9 @@ def _read(*parts):
 
 
 def _mobile_block(css):
-    """Return the body of the first @media (max-width: 768px) block."""
-    m = re.search(r"@media\s*\(max-width:\s*768px\)\s*\{", css)
-    assert m, "no 768px media block"
+    """Return the body of the first @media (max-width: 700px) block."""
+    m = re.search(r"@media\s*\(max-width:\s*700px\)\s*\{", css)
+    assert m, "no 700px media block"
     depth, i = 1, m.end()
     while depth and i < len(css):
         depth += {"{": 1, "}": -1}.get(css[i], 0)
@@ -111,7 +111,7 @@ class TestPhoneShell(unittest.TestCase):
         self.assertIn("parseApiJson", self.js)
 
     def test_phone_hides_extras(self):
-        for sel in ("#nav-help", "#nav-admin", ".shelf-tools", "#top-search", "#admin-nav", ".shelf-brand"):
+        for sel in ("#nav-help", "#nav-admin", ".shelf-tools", "#top-search", ".shelf-brand"):
             self.assertRegex(self.block, re.escape(sel) + r"[^{}]*\{[^}]*display:\s*none", sel)
 
     def test_tabbar_height_variable(self):
@@ -137,7 +137,7 @@ class TestPhoneShell(unittest.TestCase):
         self.assertIn("classList.remove('shell-hidden')", self.js.replace('"', "'"))
         self.assertIn("requestAnimationFrame", self.js)
         self.assertIn("passive", self.js)
-        self.assertIn("max-width: 768px", self.js)
+        self.assertIn("max-width: 700px", self.js)
         self.assertIn("--tabbar-h", self.js)
         self.assertIn("ResizeObserver", self.js)
         self.assertIn("setTheme", self.js)
@@ -157,9 +157,9 @@ class TestPhoneShell(unittest.TestCase):
 
 
 def _all_mobile_blocks(css):
-    """Concatenate the bodies of every @media (max-width: 768px) block."""
+    """Concatenate the bodies of every @media (max-width: 700px) block."""
     out = []
-    for m in re.finditer(r"@media\s*\(max-width:\s*768px\)\s*\{", css):
+    for m in re.finditer(r"@media\s*\(max-width:\s*700px\)\s*\{", css):
         depth, i = 1, m.end()
         while depth and i < len(css):
             depth += {"{": 1, "}": -1}.get(css[i], 0)
@@ -169,7 +169,7 @@ def _all_mobile_blocks(css):
 
 
 def _desktop_css(css):
-    """CSS with every @media block removed: what a >768px browser applies."""
+    """CSS with every @media block removed: what a >700px browser applies."""
     out, i = [], 0
     for m in re.finditer(r"@media[^{]*\{", css):
         if m.start() < i:
@@ -189,12 +189,13 @@ class TestLibraryPhoneGrid(unittest.TestCase):
         self.css = _read("css", "main.css")
         self.phone = _all_mobile_blocks(self.css)
 
-    def test_three_column_grid_on_phones(self):
-        self.assertRegex(self.phone, r"\.inventory-grid[^{}]*\{[^}]*grid-template-columns:\s*repeat\(3,")
+    def test_two_column_grid_on_phones(self):
+        self.assertRegex(self.phone, r"\.inventory-grid[^{}]*\{[^}]*grid-template-columns:\s*repeat\(2,")
+        self.assertNotRegex(self.phone, r"\.inventory-grid[^{}]*\{[^}]*grid-template-columns:\s*repeat\(3,")
         small = re.search(r"@media\s*\(max-width:\s*420px\)\s*\{(.*?)\n\}", self.css, re.S).group(1)
         m = re.search(r"\.inventory-grid[^{}]*\{([^}]*)\}", small)
         if m and "grid-template-columns" in m.group(1):
-            self.assertIn("repeat(3,", m.group(1))
+            self.assertIn("repeat(2,", m.group(1))
 
     def test_desktop_grid_unchanged(self):
         desk = _desktop_css(self.css)
@@ -257,16 +258,21 @@ class TestLibraryEdgeIndex(unittest.TestCase):
         self.phone = _all_mobile_blocks(self.css)
         self.js = _read("js", "inventory.js")
 
-    def test_vertical_strip_is_fixed_edge_index_on_phone(self):
-        m = re.findall(r"(?<![-\w])\.az-jump-strip\s*\{([^}]*)\}", self.phone)
-        body = " ".join(m)
-        self.assertRegex(body, r"display:\s*flex\s*!important")
-        self.assertIn("position: fixed", body)
-        self.assertRegex(body, r"right:\s*0")
+    def test_edge_strip_hidden_on_phone_in_favour_of_jump_select(self):
+        body = " ".join(re.findall(r"(?<![-\w])\.az-jump-strip\s*\{([^}]*)\}", self.phone))
+        self.assertRegex(body, r"display:\s*none\s*!important")
+        self.assertIn("inv-jump-letter", _read("index.html"))
 
-    def test_index_supports_drag(self):
-        self.assertIn("touchmove", self.js)
-        self.assertIn("elementFromPoint", self.js)
+    def test_jump_select_uses_the_letter_filter(self):
+        m = re.search(r"getElementById\('inv-jump-letter'\)\?*\.addEventListener\('change',(.*?)\n    \}\);",
+                      self.js, re.DOTALL)
+        self.assertTrue(m, "no change handler on #inv-jump-letter")
+        body = m.group(1)
+        self.assertIn("dataset.letter", body)
+        self.assertIn("az-letter-btn", body)
+        self.assertRegex(body, r"\.click\(\)")
+        self.assertRegex(self.js, r"selectedLetter\s*=")
+        self.assertNotIn("touchmove", self.js)
 
 
 class TestInventorySortApi(unittest.TestCase):
@@ -296,7 +302,7 @@ class TestHeroCollapse(unittest.TestCase):
 
     def test_results_scroll_into_view_on_phone(self):
         self.assertIn("scrollIntoView", self.search_js)
-        self.assertIn("max-width: 768px", self.search_js)
+        self.assertIn("max-width: 700px", self.search_js)
         self.assertIn("prefers-reduced-motion", self.search_js)
 
 
@@ -316,7 +322,8 @@ class TestUserOverflowMenu(unittest.TestCase):
         self.assertNotIn("btn btn-danger btn-sm", self.cards)
 
     def test_desktop_table_keeps_delete_button(self):
-        self.assertIn("btn btn-danger btn-sm", self.table)
+        # in-row destructive action uses the shared quiet danger style
+        self.assertIn("btn btn-danger-quiet btn-sm", self.table)
 
     def test_delete_still_confirms(self):
         self.assertIn("du-confirm-btn", self.js)
@@ -336,7 +343,7 @@ class TestTouchTargets(unittest.TestCase):
         html = _read("index.html")
         self.assertRegex(html, r'class="btn btn-secondary touch-44" onclick="loadAdminDirectories\(\)"')
         self.assertRegex(html, r'class="btn btn-secondary touch-44" onclick="loadAdminPlayback\(\)"')
-        self.assertIn('id="transcode-refresh-report" class="touch-44"', _read("js", "transcode.js"))
+        self.assertIn('id="transcode-refresh-report" class="touch-44 link-action"', _read("js", "transcode.js"))
 
     def test_checkboxes_have_44px_label_target(self):
         self.assertRegex(self.phone, r'input\[type="checkbox"\][^{}]*\{[^}]*width:\s*24px\s*!important')
@@ -374,9 +381,9 @@ class TestMobilePolish(unittest.TestCase):
         m = re.search(r"\.inventory-grid \.media-card \.playback-badge[^{]*\{\s*display:\s*none\s*!important", self.phone)
         self.assertIsNotNone(m)
 
-    def test_filter_bar_clears_edge_index(self):
+    def test_filter_bar_has_no_edge_index_padding(self):
         body = " ".join(re.findall(r"(?<![-\w])\.filter-bar\s*\{([^}]*)\}", self.phone))
-        self.assertRegex(body, r"padding-right:\s*2[4-9]px")
+        self.assertNotRegex(body, r"padding-right:\s*2[4-9]px")
 
     def test_coming_soon_pills_have_no_bottom_margin(self):
         body = " ".join(re.findall(r"#view-upcoming \.search-hero-card \.search-tabs-pills\s*\{([^}]*)\}", self.phone))

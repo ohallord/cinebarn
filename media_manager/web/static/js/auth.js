@@ -1,11 +1,21 @@
 // Views (hash routes) only admins may open.
-window.ADMIN_ONLY_VIEWS = ['admin', 'paths', 'users', 'playback', 'cleanup', 'transcode', 'downloads', 'duplicates', 'logs'];
+window.ADMIN_ONLY_VIEWS = ['admin', 'paths', 'users', 'playback', 'cleanup', 'transcode', 'downloads', 'duplicates', 'modules', 'logs'];
+
+// With no TMDb key only an admin can fix the pages that depend on it, so everyone else loses their tabs.
+window.applyTmdbNav = function(isAdmin) {
+    const hide = window.tmdbConfigured === false && !isAdmin;
+    ['nav-upcoming', 'nav-trending'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = hide ? 'none' : '';
+    });
+};
 
 // Views belonging to a switchable module (keys mirror media_manager/features.py).
 window.FEATURE_VIEWS = { transcode: 'transcode', cleanup: 'cleanup', duplicates: 'cleanup', playback: 'playback', downloads: 'downloads' };
 
 // Effective feature map from GET /api/v1/features; null until loaded (everything counts as on).
 window.features = null;
+window.tmdbConfigured = null;  // null until /api/v1/features answers
 window.featureEnabled = function(key) {
     return !window.features || window.features[key] !== false;
 };
@@ -16,8 +26,10 @@ window.loadFeatures = async function() {
         const data = await parseApiJson(res);
         window.features = data.features || null;
         window.featureInfo = data;
+        window.tmdbConfigured = typeof data.tmdb_configured === 'boolean' ? data.tmdb_configured : null;
     } catch (err) {
         window.features = null;  // fail open: the API still enforces every flag
+        window.tmdbConfigured = null;
     }
 };
 
@@ -47,7 +59,7 @@ async function checkSession() {
     try {
         const res = await fetch('/api/v1/auth/me');
         if (!res.ok) throw new Error('Not logged in');
-        const data = await res.json();
+        const data = await parseApiJson(res);
         if (!data.user) throw new Error('Not logged in');
         window.currentUser = data.user;
         await window.loadFeatures();
@@ -55,6 +67,9 @@ async function checkSession() {
         closeAuthModal(); // Close modal if session is valid!
         if (data.user.must_change_password) {
             window.showForcedPasswordChangeModal();
+        } else {
+            announceSessionReady();
+            if (data.user.totp_enrol_required && location.hash !== '#account') location.hash = '#account';
         }
     } catch (err) {
         window.currentUser = null;
@@ -62,6 +77,15 @@ async function checkSession() {
         openAuthModal(true); // Force login (hides close button)
     }
 }
+
+// App data loads wait for this event so nothing fires (and 401s) behind the forced password change.
+function announceSessionReady() {
+    window.sessionReady = true;
+    document.dispatchEvent(new CustomEvent('mm:session-ready'));
+}
+
+// Mirrors the server rule in api/auth.py (new password: at least 4 characters).
+const MIN_PASSWORD_LENGTH = 4;
 
 function updateUserUI() {
     const appContainer = document.querySelector('.app-container');
@@ -71,10 +95,7 @@ function updateUserUI() {
     if (window.currentUser) {
         if (appContainer) appContainer.style.display = 'flex';
         if (displayName) {
-            displayName.innerHTML = `
-                <span>${window.currentUser.username} (${window.currentUser.role})</span>
-                <button class="btn btn-secondary btn-sm" onclick="window.openChangePasswordModal()" style="margin-left: 0.5rem; font-size: 0.75rem; padding: 2px 6px;">Password</button>
-            `;
+            displayName.innerHTML = escapeHtml(window.currentUser.username) + ' (' + escapeHtml(window.currentUser.role) + ')';
         }
         if (authBtn) {
             authBtn.textContent = 'Logout';
@@ -92,6 +113,8 @@ function updateUserUI() {
     // Admin-only pages: hidden from the nav for everyone else, and bounced
     // to Inventory if reached by URL. The APIs behind them are admin-only too.
     const isAdmin = !!(window.currentUser && window.currentUser.role === 'admin');
+    // Until a forced password change succeeds, no view is opened and no app data is fetched.
+    const holdNav = !!(window.currentUser && window.currentUser.must_change_password);
     document.querySelectorAll('.admin-only').forEach(el => { el.style.display = isAdmin ? 'flex' : 'none'; });
     // Permission-gated entries (data-perm="<bit>"): shown to admins and holders of that bit.
     document.querySelectorAll('[data-perm]').forEach(el => {
@@ -102,25 +125,36 @@ function updateUserUI() {
     if (permBit && window.currentUser) {
         if (!window.hasPermission(permBit)) {
             location.hash = '#inventory';
-        } else if (typeof navigateTo === 'function') {
+        } else if (!holdNav && typeof navigateTo === 'function') {
             navigateTo(view);
         }
     }
+    window.applyTmdbNav(isAdmin);
     // Switched-off modules: hide their nav links and cards, and leave their views.
     document.querySelectorAll('[data-feature]').forEach(el => {
         if (!window.featureEnabled(el.dataset.feature)) el.style.display = 'none';
         else if (!el.classList.contains('admin-only')) el.style.display = '';
     });
+    // Help written for operators is hidden from everyone else.
+    document.querySelectorAll('[data-help-admin]').forEach(el => {
+        if (!isAdmin) el.style.display = 'none';
+        else if (window.featureEnabled(el.dataset.feature || '')) el.style.display = '';
+    });
+    // A sub-nav group with every link switched off disappears with them.
+    document.querySelectorAll('.subnav-group').forEach(group => {
+        const links = Array.from(group.querySelectorAll('a'));
+        group.hidden = links.length > 0 && links.every(a => a.style.display === 'none');
+    });
     const viewFeature = window.FEATURE_VIEWS[view];
     if (viewFeature && !window.featureEnabled(viewFeature)) location.hash = '#inventory';
-    if (window.refreshRequestsBadge) window.refreshRequestsBadge();
+    if (!holdNav && window.refreshRequestsBadge) window.refreshRequestsBadge();
     // Library rescans are admin-only (POST /inventory/scan).
     const rescanBtn = document.getElementById('rescan-btn');
     if (rescanBtn) rescanBtn.style.display = (isAdmin && view === 'inventory') ? '' : 'none';
     if (window.ADMIN_ONLY_VIEWS.includes(view)) {
         if (!isAdmin) {
             location.hash = '#inventory';
-        } else if (typeof navigateTo === 'function') {
+        } else if (!holdNav && typeof navigateTo === 'function') {
             navigateTo(view);  // the first navigation ran before we knew the user was an admin
         }
     }
@@ -173,7 +207,7 @@ window.openChangePasswordModal = async function() {
             body: JSON.stringify({ current_password: currentPassword, new_password: newPassword.trim() })
         });
         if (!res.ok) {
-            const data = await res.json();
+            const data = await parseApiJson(res);
             throw new Error(data.detail || 'Failed to change password');
         }
         showToast('Your password has been changed successfully!');
@@ -197,15 +231,20 @@ window.showForcedPasswordChangeModal = function() {
             </p>
             <form id="forced-pwd-change-form">
                 <div style="margin-bottom: 12px;">
-                    <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Current (Temporary) Password</label>
-                    <input type="password" id="fpc-current" required class="search-input" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
+                    <label for="fpc-current" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Current (Temporary) Password</label>
+                    <input type="password" id="fpc-current" name="current-password" autocomplete="current-password" required class="search-input" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
+                </div>
+                <div style="margin-bottom: 12px;">
+                    <label for="fpc-new" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">New Password</label>
+                    <div style="position: relative; display: flex; align-items: center;">
+                        <input type="password" id="fpc-new" name="new-password" autocomplete="new-password" required class="search-input" style="width: 100%; padding: 8px 12px; padding-right: 2.5rem; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
+                        <button type="button" class="auth-eye-btn" aria-label="Show password" onclick="window.togglePasswordVisibility('fpc-new', this)">👁️</button>
+                    </div>
+                    <p id="fpc-hint" class="muted" style="font-size: 0.78rem; margin: 4px 0 0;">At least ${MIN_PASSWORD_LENGTH} characters.</p>
                 </div>
                 <div style="margin-bottom: 1.25rem;">
-                    <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">New Password</label>
-                    <div style="position: relative; display: flex; align-items: center;">
-                        <input type="password" id="fpc-new" required class="search-input" style="width: 100%; padding: 8px 12px; padding-right: 2.5rem; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
-                        <button type="button" onclick="window.togglePasswordVisibility('fpc-new', this)" style="position: absolute; right: 8px; background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 4px; font-size: 1rem; line-height: 1; display: flex; align-items: center; outline: none;">👁️</button>
-                    </div>
+                    <label for="fpc-confirm" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Confirm New Password</label>
+                    <input type="password" id="fpc-confirm" name="confirm-password" autocomplete="new-password" required class="search-input" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
                 </div>
                 <div style="display: flex; justify-content: flex-end;">
                     <button type="submit" class="btn btn-primary" style="padding: 8px 22px; font-size: 0.85rem;">Set New Password</button>
@@ -220,7 +259,15 @@ window.showForcedPasswordChangeModal = function() {
         e.preventDefault();
         const currentPassword = modal.querySelector('#fpc-current').value;
         const newPassword = modal.querySelector('#fpc-new').value.trim();
-        if (!newPassword) return;
+        const confirmPassword = modal.querySelector('#fpc-confirm').value.trim();
+        if (newPassword.length < MIN_PASSWORD_LENGTH) {
+            showToast(`New password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+            return;
+        }
+        if (newPassword !== confirmPassword) {
+            showToast('The two new passwords do not match.');
+            return;
+        }
 
         try {
             const res = await fetch('/api/v1/auth/change-password', {
@@ -229,11 +276,13 @@ window.showForcedPasswordChangeModal = function() {
                 body: JSON.stringify({ current_password: currentPassword, new_password: newPassword })
             });
             if (!res.ok) {
-                const data = await res.json();
+                const data = await parseApiJson(res);
                 throw new Error(data.detail || 'Failed to change password');
             }
             if (window.currentUser) window.currentUser.must_change_password = false;
             modal.remove();
+            updateUserUI();  // opens the view now that the change is done
+            announceSessionReady();
             showToast('Your password has been updated.');
         } catch (err) {
             showToast(err.message);
@@ -249,6 +298,126 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (closeBtn) closeBtn.addEventListener('click', closeAuthModal);
 
+    const step = document.getElementById('login-2fa-step');
+    const codeInput = document.getElementById('login-2fa-code');
+    const codeError = document.getElementById('login-2fa-error');
+    let pendingTempToken = null;
+    let pendingMethod = 'email';   // 'email' | 'totp' | 'recovery'
+    let pendingEnrol = false;
+    const recoveryBtn = document.getElementById('login-2fa-recovery');
+
+    // Authenticator app codes are numeric and six digits; recovery codes are text.
+    function setCodeMode(mode) {
+        pendingMethod = mode;
+        const hint = document.getElementById('login-2fa-hint');
+        if (mode === 'recovery') {
+            codeInput.removeAttribute('pattern');
+            codeInput.setAttribute('inputmode', 'text');
+            codeInput.setAttribute('autocomplete', 'off');
+            codeInput.maxLength = 16;
+            if (hint) hint.textContent = 'Enter one of your recovery codes. Each works once.';
+            if (recoveryBtn) recoveryBtn.textContent = 'Use the app code instead';
+        } else {
+            codeInput.setAttribute('pattern', '[0-9]*');
+            codeInput.setAttribute('inputmode', 'numeric');
+            codeInput.setAttribute('autocomplete', 'one-time-code');
+            codeInput.maxLength = 6;
+            if (hint && mode === 'totp') hint.textContent = 'Enter the 6-digit code from your authenticator app.';
+            if (recoveryBtn) recoveryBtn.textContent = 'Use a recovery code';
+        }
+        codeInput.value = '';
+    }
+
+    function showCodeError(msg) {
+        if (!codeError) return;
+        codeError.textContent = msg || '';
+        codeError.hidden = !msg;
+    }
+
+    function showSecondStep(data) {
+        pendingTempToken = data.temp_token;
+        const method = String(data.two_factor_method || '').toLowerCase();
+        const hint = document.getElementById('login-2fa-hint');
+        if (recoveryBtn) recoveryBtn.hidden = method !== 'totp';
+        if (method === 'totp') {
+            setCodeMode('totp');
+        } else {
+            setCodeMode('email');
+            if (hint) hint.textContent = `A code was sent via ${method || 'your verification method'}. Enter it below.`;
+        }
+        loginForm.hidden = true;
+        step.hidden = false;
+        showCodeError('');
+        if (codeInput) { codeInput.value = ''; codeInput.focus(); }
+    }
+
+    function backToPassword() {
+        pendingTempToken = null;
+        pendingMethod = 'email';
+        step.hidden = true;
+        loginForm.hidden = false;
+        showCodeError('');
+        const pw = document.getElementById('login-password');
+        if (pw) { pw.value = ''; pw.focus(); }
+    }
+
+    async function finishLogin(user, enrolRequired) {
+        window.currentUser = user;
+        if (enrolRequired) user.totp_enrol_required = true;
+        await window.loadFeatures();
+        updateUserUI();
+        closeAuthModal();
+        if (user.must_change_password) {
+            window.showForcedPasswordChangeModal();
+        } else {
+            announceSessionReady();
+            showToast(`Welcome back, ${user.username}!`);
+            if (enrolRequired) {
+                showToast('Set up an authenticator app to keep using admin tools.');
+                location.hash = '#account';
+            }
+        }
+    }
+
+    async function submitSecondStep() {
+        const code = (codeInput.value || '').trim();
+        if (!code) { showCodeError('Enter the code.'); return; }
+        try {
+            const res = await fetch('/api/v1/auth/verify-2fa', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ temp_token: pendingTempToken, code, method: pendingMethod })
+            });
+            const data = await parseApiJson(res);
+            if (!res.ok) throw new Error(data.detail || '2FA verification failed');
+            if (!data || !data.user) throw new Error('Verification succeeded but user details are missing.');
+            backToPassword();
+            await finishLogin(data.user, !!data.totp_enrol_required);
+        } catch (err) {
+            showCodeError(err.message);
+            if (pendingMethod !== 'recovery') { codeInput.value = ''; codeInput.focus(); }
+        }
+    }
+
+    if (step) {
+        const back = document.getElementById('login-2fa-back');
+        if (back) back.addEventListener('click', backToPassword);
+        // Submit fires on Enter inside the code field.
+        step.addEventListener('submit', (e) => { e.preventDefault(); submitSecondStep(); });
+        if (recoveryBtn) {
+            recoveryBtn.addEventListener('click', () => {
+                setCodeMode(pendingMethod === 'recovery' ? 'totp' : 'recovery');
+                showCodeError('');
+                codeInput.focus();
+            });
+        }
+        // An app or SMS autofill fills six digits: send them without another tap.
+        codeInput.addEventListener('input', () => {
+            if (pendingMethod === 'recovery') return;
+            if (/^\d{6}$/.test(codeInput.value.trim())) submitSecondStep();
+        });
+    }
+
     if (loginForm) {
         loginForm.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -261,61 +430,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ username, password })
                 });
+                const data = await parseApiJson(res);
+                if (!res.ok) throw new Error(data.detail || 'Login failed');
 
-                if (!res.ok) {
-                    const errData = await res.json();
-                    throw new Error(errData.detail || 'Login failed');
-                }
-
-                const data = await res.json();
-                console.log('Login Response:', data);
                 if (data.status === 'requires_2fa') {
-                    const code = prompt(`Two-factor verification is required. A code was sent via ${String(data.two_factor_method || '').toUpperCase()}.`);
-                    if (!code || !code.trim()) {
-                        throw new Error('Verification code is required');
-                    }
-                    const verifyRes = await fetch('/api/v1/auth/verify-2fa', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ temp_token: data.temp_token, code: code.trim() })
-                    });
-                    if (!verifyRes.ok) {
-                        const errData = await verifyRes.json();
-                        throw new Error(errData.detail || '2FA verification failed');
-                    }
-                    const verifyData = await verifyRes.json();
-
-                    console.log('2FA Login Result:', verifyData);
-                    if (verifyData && verifyData.user) {
-                        window.currentUser = verifyData.user;
-                        await window.loadFeatures();
-                        updateUserUI();
-                        closeAuthModal();
-                        if (verifyData.user.must_change_password) {
-                            window.showForcedPasswordChangeModal();
-                        } else {
-                            showToast(`Welcome back, ${verifyData.user.username}!`);
-                        }
-                    } else {
-                        throw new Error('Verification succeeded but user details are missing.');
-                    }
+                    showSecondStep(data);
+                } else if (data && data.user) {
+                    await finishLogin(data.user, !!data.totp_enrol_required);
                 } else {
-                    if (data && data.user) {
-                        window.currentUser = data.user;
-                        await window.loadFeatures();
-                        updateUserUI();
-                        closeAuthModal();
-                        if (data.user.must_change_password) {
-                            window.showForcedPasswordChangeModal();
-                        } else {
-                            showToast(`Welcome back, ${data.user.username}!`);
-                        }
-                    } else {
-                        throw new Error('Login succeeded but user details are missing.');
-                    }
-                }
-                if (location.hash === '#admin') {
-                    if (window.loadAdminView) window.loadAdminView();
+                    throw new Error('Login succeeded but user details are missing.');
                 }
             } catch (err) {
                 showToast(err.message);
@@ -371,11 +494,11 @@ function openForgotPasswordModal() {
             });
 
             if (!res.ok) {
-                const data = await res.json();
+                const data = await parseApiJson(res);
                 throw new Error(data.detail || 'Failed to request reset');
             }
 
-            const data = await res.json();
+            const data = await parseApiJson(res);
             transitionToVerifyReset(modal, username, data.temp_token);
         } catch (err) {
             showToast(`Error: ${err.message}`);
@@ -427,7 +550,7 @@ function transitionToVerifyReset(modal, username, tempToken) {
             });
 
             if (!res.ok) {
-                const data = await res.json();
+                const data = await parseApiJson(res);
                 throw new Error(data.detail || 'Failed to reset password');
             }
 
@@ -445,9 +568,11 @@ window.togglePasswordVisibility = function(inputId, buttonEl) {
     if (input.type === 'password') {
         input.type = 'text';
         buttonEl.textContent = '🙈';
+        buttonEl.setAttribute('aria-label', 'Hide password');
     } else {
         input.type = 'password';
         buttonEl.textContent = '👁️';
+        buttonEl.setAttribute('aria-label', 'Show password');
     }
 };
 

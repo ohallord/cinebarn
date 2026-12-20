@@ -42,101 +42,87 @@ function renderAdminUsers(users, container) {
         container.innerHTML = '<p class="muted">No user accounts found.</p>';
         return;
     }
+    const search = users.length > 10
+        ? `<label for="admin-users-search" class="muted" style="font-size: 0.78rem; display: block; margin-top: 0.75rem;">Search users</label>
+           <input type="search" id="admin-users-search" class="form-control admin-users-search" placeholder="Name, username or email" autocomplete="off">`
+        : '';
+    container.innerHTML = `${search}<div id="admin-users-rows"></div>`;
+    const rows = container.querySelector('#admin-users-rows');
+    renderAdminUserRows(users, rows);
+    const box = container.querySelector('#admin-users-search');
+    if (box) {
+        box.addEventListener('input', () => {
+            const q = box.value.trim().toLowerCase();
+            const hits = users.filter(u => !q || [u.username, u.first_name, u.last_name, u.email]
+                .some(v => (v || '').toLowerCase().includes(q)));
+            renderAdminUserRows(hits, rows);
+        });
+    }
+}
 
+function renderAdminUserRows(users, container) {
+    if (!users.length) {
+        container.innerHTML = '<p class="muted" style="margin-top: 1rem;">No users match that search.</p>';
+        return;
+    }
     const isCallerAdmin = window.currentUser && window.currentUser.role === 'admin';
+    const nameOf = (u) => [u.first_name || '', u.last_name || ''].join(' ').trim();
+    const idAttrs = (u) => `data-id="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}"`;
 
     container.innerHTML = `
         <div class="responsive-table-wrapper admin-users-table-desktop">
             <table style="width: 100%; border-collapse: collapse; margin-top: 1rem;">
                 <thead>
                     <tr style="border-bottom: 1px solid var(--border-color); text-align: left; font-size: 0.85rem;" class="muted">
-                        <th style="padding: 0.6rem 0.5rem;">Username</th>
-                        <th style="padding: 0.6rem 0.5rem;">Full Name</th>
-                        <th style="padding: 0.6rem 0.5rem;">Contact Info</th>
-                        <th style="padding: 0.6rem 0.5rem;">Role</th>
-                        <th style="padding: 0.6rem 0.5rem;">Two-Factor</th>
-                        <th style="padding: 0.6rem 0.5rem;">Last Login</th>
-                        <th style="padding: 0.6rem 0.5rem;">Actions</th>
+                        <th style="padding: 0.5rem;">User</th>
+                        <th style="padding: 0.5rem;">Role</th>
+                        <th style="padding: 0.5rem;">Last seen</th>
+                        <th style="padding: 0.5rem;">Actions</th>
                     </tr>
                 </thead>
                 <tbody>
-                    ${users.map(u => {
-                        const fullName = [u.first_name || '', u.last_name || ''].join(' ').trim() || 'N/A';
-                        const contact = [
-                            u.email ? `✉️ ${escapeHtml(u.email)}` : '',
-                            u.phone ? `📱 ${escapeHtml(u.phone)}` : ''
-                        ].filter(Boolean).join('<br>') || 'N/A';
-
-                        const tfaBadge = u.two_factor_enabled
-                            ? `<span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid #10b981;">🔒 ${escapeHtml(String(u.two_factor_method).toUpperCase())}</span>`
-                            : `<span class="badge text-muted" style="border: 1px solid var(--border-color);">None</span>`;
-
-                        return `
-                            <tr style="border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 0.9rem;">
-                                <td style="padding: 0.75rem 0.5rem;"><b>${escapeHtml(u.username)}</b></td>
-                                <td style="padding: 0.75rem 0.5rem; color: var(--text-secondary);">${escapeHtml(fullName)}</td>
-                                <td style="padding: 0.75rem 0.5rem; font-size: 0.8rem; line-height: 1.3;">${contact}</td>
-                                <td style="padding: 0.75rem 0.5rem;"><span class="badge ${u.role === 'admin' ? 'badge-4k' : 'badge-sd'}">${escapeHtml(u.role)}</span></td>
-                                <td style="padding: 0.75rem 0.5rem;">${tfaBadge}</td>
-                                <td style="padding: 0.75rem 0.5rem; font-size: 0.78rem; color: var(--text-secondary);">
-                                    ${formatLastLogin(u)}
-                                    ${mustResetBadge(u) ? `<div style="margin-top: 4px;">${mustResetBadge(u)}</div>` : ''}
-                                </td>
-                                <td style="padding: 0.75rem 0.5rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                                    ${isCallerAdmin ? (
-                                        u.role === 'admin' ?
-                                            `<button class="btn btn-secondary btn-sm" disabled style="opacity: 0.5; cursor: not-allowed; min-width: 140px; justify-content: center;" title="Admin accounts cannot be demoted">Protected</button>` :
-                                            `<button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" onclick="toggleUserRole(this.dataset.id, 'admin')" style="min-width: 140px; justify-content: center;">Make Admin</button>`
-                                    ) : ''}
-                                    ${isCallerAdmin ? `<button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}" onclick="adminResetPassword(this.dataset.id, this.dataset.username)" style="min-width: 140px; justify-content: center;">🔑 Reset Password</button>` : ''}
-                                    <button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" onclick="editUser(this.dataset.id)" style="min-width: 140px; justify-content: center;">✏️ Edit</button>
-                                    <button class="btn btn-danger btn-sm" data-id="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}" onclick="deleteUser(this.dataset.id, this.dataset.username)" style="min-width: 140px; justify-content: center;">🗑️ Delete</button>
-                                </td>
-                            </tr>
-                        `;
-                    }).join('')}
+                    ${users.map(u => `
+                        <tr style="border-bottom: 1px solid var(--border-color); font-size: 0.9rem;">
+                            <td style="padding: 0.5rem;"><b>${escapeHtml(u.username)}</b>
+                                ${nameOf(u) ? `<span class="muted" style="font-size: 0.8rem;"> ${escapeHtml(nameOf(u))}</span>` : ''}</td>
+                            <td style="padding: 0.5rem;"><span class="badge ${u.role === 'admin' ? 'badge-4k' : 'badge-sd'}">${escapeHtml(u.role)}</span></td>
+                            <td style="padding: 0.5rem; font-size: 0.78rem; color: var(--text-secondary);">
+                                ${formatLastLogin(u)}
+                                ${mustResetBadge(u) ? `<div style="margin-top: 4px;">${mustResetBadge(u)}</div>` : ''}
+                            </td>
+                            <td style="padding: 0.5rem; display: flex; gap: 0.4rem; flex-wrap: wrap;">
+                                <button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" onclick="editUser(this.dataset.id)">✏️ Edit</button>
+                                ${isCallerAdmin && u.role !== 'admin' ? `<button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" onclick="toggleUserRole(this.dataset.id, 'admin')">Make Admin</button>` : ''}
+                                ${isCallerAdmin ? `<button class="btn btn-secondary btn-sm" ${idAttrs(u)} onclick="adminResetPassword(this.dataset.id, this.dataset.username)">🔑 Reset Password</button>` : ''}
+                                <button class="btn btn-danger-quiet btn-sm" ${idAttrs(u)} onclick="deleteUser(this.dataset.id, this.dataset.username)">🗑️ Delete</button>
+                            </td>
+                        </tr>
+                    `).join('')}
                 </tbody>
             </table>
         </div>
 
         <div class="admin-user-cards-mobile">
-            ${users.map(u => {
-                const fullName = [u.first_name || '', u.last_name || ''].join(' ').trim() || 'N/A';
-                const contact = [
-                    u.email ? `✉️ ${escapeHtml(u.email)}` : '',
-                    u.phone ? `📱 ${escapeHtml(u.phone)}` : ''
-                ].filter(Boolean).join(' • ') || 'N/A';
-
-                const tfaBadge = u.two_factor_enabled
-                    ? `<span class="badge" style="background: rgba(16, 185, 129, 0.15); color: #10b981; border: 1px solid #10b981;">🔒 ${escapeHtml(String(u.two_factor_method).toUpperCase())}</span>`
-                    : `<span class="badge text-muted" style="border: 1px solid var(--border-color);">None</span>`;
-
-                return `
-                    <div class="admin-user-card">
-                        <div class="admin-user-card-header">
-                            <span style="font-weight: 700; font-size: 1rem; color: var(--text-primary);">👤 ${escapeHtml(u.username)}</span>
-                            <span class="badge ${u.role === 'admin' ? 'badge-4k' : 'badge-sd'}">${escapeHtml(u.role)}</span>
-                        </div>
-                        <div class="admin-user-card-body">
-                            <div><b>Name:</b> ${escapeHtml(fullName)}</div>
-                            <div><b>Contact:</b> ${contact}</div>
-                            <div><b>2FA:</b> ${tfaBadge}</div>
-                            <div><b>Last Login:</b> ${formatLastLogin(u)}</div>
-                            ${mustResetBadge(u) ? `<div style="margin-top: 4px;">${mustResetBadge(u)}</div>` : ''}
-                        </div>
-                        <div class="admin-user-card-actions" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem;">
-                            ${isCallerAdmin ? (
-                                u.role === 'admin' ?
-                                    `<button class="btn btn-secondary btn-sm" disabled style="opacity: 0.5; cursor: not-allowed; font-size: 0.78rem; min-width: 120px; justify-content: center;">Protected</button>` :
-                                    `<button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" onclick="toggleUserRole(this.dataset.id, 'admin')" style="font-size: 0.78rem; min-width: 120px; justify-content: center;">Make Admin</button>`
-                            ) : ''}
-                            ${isCallerAdmin ? `<button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}" onclick="adminResetPassword(this.dataset.id, this.dataset.username)" style="font-size: 0.78rem; min-width: 120px; justify-content: center;">🔑 Reset Password</button>` : ''}
-                            <button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" onclick="editUser(this.dataset.id)" style="font-size: 0.78rem; min-width: 120px; justify-content: center;">✏️ Edit</button>
-                            <details class="user-overflow"><summary class="btn btn-secondary btn-sm touch-44" aria-label="More actions for ${escapeHtml(u.username)}">⋯</summary><div class="user-overflow-menu" role="menu"><button type="button" role="menuitem" class="user-overflow-danger" data-id="${escapeHtml(u.id)}" data-username="${escapeHtml(u.username)}" onclick="this.closest('details').open=false; deleteUser(this.dataset.id, this.dataset.username)">Delete user…</button></div></details>
-                        </div>
+            ${users.map(u => `
+                <div class="admin-user-card">
+                    <div class="admin-user-card-header">
+                        <span style="font-weight: 700; font-size: 1rem; color: var(--text-primary);">${escapeHtml(u.username)}</span>
+                        <span class="badge ${u.role === 'admin' ? 'badge-4k' : 'badge-sd'}">${escapeHtml(u.role)}</span>
                     </div>
-                `;
-            }).join('')}
+                    <div class="admin-user-card-body">
+                        <div><b>Last seen:</b> ${formatLastLogin(u)}</div>
+                        ${mustResetBadge(u) ? `<div>${mustResetBadge(u)}</div>` : ''}
+                    </div>
+                    <div class="admin-user-card-actions" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem;">
+                        <button class="btn btn-secondary btn-sm" data-id="${escapeHtml(u.id)}" onclick="editUser(this.dataset.id)" style="justify-content: center;">✏️ Edit</button>
+                        <details class="user-overflow"><summary class="btn btn-secondary btn-sm touch-44" aria-label="More actions for ${escapeHtml(u.username)}">⋯</summary><div class="user-overflow-menu" role="menu">
+                            ${isCallerAdmin && u.role !== 'admin' ? `<button type="button" role="menuitem" data-id="${escapeHtml(u.id)}" onclick="this.closest('details').open=false; toggleUserRole(this.dataset.id, 'admin')">Make Admin</button>` : ''}
+                            ${isCallerAdmin ? `<button type="button" role="menuitem" ${idAttrs(u)} onclick="this.closest('details').open=false; adminResetPassword(this.dataset.id, this.dataset.username)">Reset Password</button>` : ''}
+                            <button type="button" role="menuitem" class="user-overflow-danger" ${idAttrs(u)} onclick="this.closest('details').open=false; deleteUser(this.dataset.id, this.dataset.username)">Delete user…</button>
+                        </div></details>
+                    </div>
+                </div>
+            `).join('')}
         </div>
     `;
 }
@@ -172,7 +158,7 @@ async function adminResetPassword(userId, username) {
                     <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 6px;">New Password for <b>${escapeHtml(username)}</b></label>
                     <div style="position: relative; display: flex; align-items: center;">
                         <input type="password" id="arp-password" required class="search-input" placeholder="••••••••" style="width: 100%; padding: 8px 12px; padding-right: 2.5rem; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
-                        <button type="button" onclick="window.togglePasswordVisibility('arp-password', this)" style="position: absolute; right: 8px; background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 4px; font-size: 1rem; line-height: 1; display: flex; align-items: center; outline: none;">👁️</button>
+                        <button type="button" aria-label="Show or hide password" onclick="window.togglePasswordVisibility('arp-password', this)" style="position: absolute; right: 8px; background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 4px; font-size: 1rem; line-height: 1; display: flex; align-items: center; outline: none;">👁️</button>
                     </div>
                 </div>
                 <div style="display: flex; gap: 12px; justify-content: flex-end;">
@@ -228,11 +214,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     <form id="create-user-form">
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                             <div>
-                                <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">First Name *</label>
+                                <label for="cu-firstname" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">First Name *</label>
                                 <input type="text" id="cu-firstname" required class="form-control" placeholder="e.g. John" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
                             </div>
                             <div>
-                                <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Last Name *</label>
+                                <label for="cu-lastname" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Last Name *</label>
                                 <input type="text" id="cu-lastname" required class="form-control" placeholder="e.g. Doe" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
                             </div>
                         </div>
@@ -246,17 +232,17 @@ document.addEventListener('DOMContentLoaded', () => {
                             <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Password *</label>
                             <div style="position: relative; display: flex; align-items: center;">
                                 <input type="password" id="cu-password" required class="form-control" placeholder="••••••••" style="width: 100%; padding: 8px 12px; padding-right: 2.5rem; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
-                                <button type="button" onclick="window.togglePasswordVisibility('cu-password', this)" style="position: absolute; right: 8px; background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 4px; font-size: 1rem; line-height: 1; display: flex; align-items: center; outline: none;">👁️</button>
+                                <button type="button" aria-label="Show or hide password" onclick="window.togglePasswordVisibility('cu-password', this)" style="position: absolute; right: 8px; background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 4px; font-size: 1rem; line-height: 1; display: flex; align-items: center; outline: none;">👁️</button>
                             </div>
                         </div>
 
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                             <div>
-                                <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Email</label>
+                                <label for="cu-email" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Email</label>
                                 <input type="email" id="cu-email" class="form-control" placeholder="jdoe@example.com" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
                             </div>
                             <div>
-                                <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Phone Number</label>
+                                <label for="cu-phone" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Phone Number</label>
                                 <input type="tel" id="cu-phone" class="form-control" placeholder="+15550199" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
                             </div>
                         </div>
@@ -272,7 +258,7 @@ document.addEventListener('DOMContentLoaded', () => {
                                 </select>
                             </div>
                             <div>
-                                <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Two-Factor Verification</label>
+                                <label for="cu-2fa" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Two-Factor Verification</label>
                                 <select id="cu-2fa" class="form-control" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
                                     <option value="none">None</option>
                                     <option value="email">Email</option>
@@ -341,6 +327,37 @@ function permEditDisabledReason(u) {
 
 function permEditDisabled(u) {
     return !!permEditDisabledReason(u);
+}
+
+// Preset that exactly matches the user's bits, else 'custom'.
+function permissionPresetFor(u) {
+    if (u.role === 'admin') return 'admin';
+    const bits = (u.permissions | 0) & ~64;
+    const hit = Object.keys(window.PERMISSION_PRESETS).find(n => n !== 'admin' && window.permissionPresetBits(n) === bits);
+    return hit || 'custom';
+}
+
+// Bits to submit for the permissions call. ADMIN is only ever sent when Account type is Admin.
+function submittedPermissionBits(role, presetName, checkedBits) {
+    let bits = presetName !== 'custom' ? window.permissionPresetBits(presetName) : checkedBits;
+    if (role !== 'admin') bits &= ~64;
+    return bits;
+}
+
+function permissionPresetOptions(u) {
+    const me = window.currentUser || {};
+    const meAdmin = me.role === 'admin';
+    // Same rule the server enforces: a non-admin may only flip bits they hold, never ADMIN or MANAGE_USERS.
+    const grantable = meAdmin ? 127 : ((me.permissions | 0) & ~(32 | 64));
+    const cur = permissionPresetFor(u);
+    const have = u.role === 'admin' ? 127 : (u.permissions | 0);
+    const opts = Object.keys(window.PERMISSION_PRESETS).map(name => {
+        const changed = (window.permissionPresetBits(name) ^ have) & 127;
+        const disabled = name !== cur && (changed & ~grantable) !== 0;
+        return `<option value="${name}" ${cur === name ? 'selected' : ''} ${disabled ? 'disabled' : ''}>${escapeHtml(window.PERMISSION_PRESET_LABELS[name])}</option>`;
+    });
+    opts.push(`<option value="custom" ${cur === 'custom' ? 'selected' : ''}>Custom</option>`);
+    return opts.join('');
 }
 
 function permissionCheckboxes(u) {
@@ -417,7 +434,7 @@ window.editUser = function(userId) {
     const isAdmin = window.currentUser && window.currentUser.role === 'admin';
     const roleSelectHTML = isAdmin ? `
         <div style="margin-bottom: 16px;">
-            <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Role</label>
+            <label for="eu-role" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Account type</label>
             <select id="eu-role" class="form-control" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary); outline: none;">
                 <option value="user" ${u.role === 'user' ? 'selected' : ''}>User</option>
                 <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
@@ -426,28 +443,28 @@ window.editUser = function(userId) {
     ` : '';
 
     modal.innerHTML = `
-        <div class="section-card" style="width: 100%; max-width: 500px; padding: 2rem; border: 1px solid var(--border-color); text-align: left; box-shadow: none;">
+        <div class="section-card edit-user-card" style="width: 100%; max-width: 500px; border: 1px solid var(--border-color); text-align: left; box-shadow: none;">
             <h3 style="margin-top: 0; margin-bottom: 1.25rem; font-size: 1.3rem; display: flex; align-items: center; gap: 8px;">✏️ Edit User Information</h3>
             
             <form id="edit-user-form">
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                     <div>
-                        <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">First Name *</label>
+                        <label for="eu-firstname" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">First Name *</label>
                         <input type="text" id="eu-firstname" required value="${escapeHtml(u.first_name || '')}" class="form-control" placeholder="e.g. John" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary); outline: none;">
                     </div>
                     <div>
-                        <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Last Name *</label>
+                        <label for="eu-lastname" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Last Name *</label>
                         <input type="text" id="eu-lastname" required value="${escapeHtml(u.last_name || '')}" class="form-control" placeholder="e.g. Doe" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary); outline: none;">
                     </div>
                 </div>
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
                     <div>
-                        <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Email</label>
+                        <label for="eu-email" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Email</label>
                         <input type="email" id="eu-email" value="${escapeHtml(u.email || '')}" class="form-control" placeholder="jdoe@example.com" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary); outline: none;">
                     </div>
                     <div>
-                        <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Phone Number</label>
+                        <label for="eu-phone" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Phone Number</label>
                         <input type="tel" id="eu-phone" value="${escapeHtml(u.phone || '')}" class="form-control" placeholder="+15550199" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary); outline: none;">
                     </div>
                 </div>
@@ -455,7 +472,7 @@ window.editUser = function(userId) {
                 <p style="font-size: 0.72rem; color: var(--text-secondary); margin-top: -4px; margin-bottom: 12px;"><i>* Note: Either Email or Phone is required to allow notification routing.</i></p>
 
                 <div style="margin-bottom: 16px;">
-                    <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Two-Factor Verification</label>
+                    <label for="eu-2fa" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Two-Factor Verification</label>
                     <select id="eu-2fa" class="form-control" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary); outline: none;">
                         <option value="none" ${u.two_factor_method === 'none' ? 'selected' : ''}>None</option>
                         <option value="email" ${u.two_factor_method === 'email' ? 'selected' : ''}>Email</option>
@@ -463,19 +480,27 @@ window.editUser = function(userId) {
                     </select>
                 </div>
 
+                ${isAdmin && u.totp_enabled ? `<div style="margin-bottom: 16px;">
+                    <span style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Authenticator app</span>
+                    <button type="button" id="eu-reset-totp" class="btn btn-secondary" style="padding: 8px 18px; font-size: 0.85rem;">Reset authenticator app</button>
+                    <p class="muted" style="font-size: 0.72rem; margin: 6px 0 0;">Removes their app and recovery codes (for a lost phone). Logged.</p>
+                </div>` : ''}
+
                 ${roleSelectHTML}
 
                 <fieldset id="eu-perms" style="border: 1px solid var(--border-color); border-radius: 6px; margin: 0 0 16px; padding: 8px 12px;">
                     <legend style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary);">Permissions</legend>
-                    <div class="perm-grid">${permissionCheckboxes(u)}</div>
+                    <label for="eu-preset" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Role</label>
+                    <select id="eu-preset" class="form-control" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);" ${permEditDisabled(u) || u.role === 'admin' ? 'disabled' : ''}>${permissionPresetOptions(u)}</select>
+                    <div class="perm-grid" id="eu-custom-perms" style="margin-top: 8px;" ${permissionPresetFor(u) === 'custom' ? '' : 'hidden'}>${permissionCheckboxes(u)}</div>
                     <div class="quota-grid">
-                        <label style="font-size: 0.78rem;">Movie quota override<input type="number" min="0" id="eu-quota-movie" placeholder="Global default" value="${u.quota_movie == null ? '' : Number(u.quota_movie)}" ${permEditDisabled(u) ? 'disabled' : ''}></label>
-                        <label style="font-size: 0.78rem;">TV quota override<input type="number" min="0" id="eu-quota-tv" placeholder="Global default" value="${u.quota_tv == null ? '' : Number(u.quota_tv)}" ${permEditDisabled(u) ? 'disabled' : ''}></label>
+                        <label for="eu-quota-movie" style="font-size: 0.78rem;">Movie quota override<input type="number" min="0" id="eu-quota-movie" aria-label="Movie quota override" placeholder="Global default" value="${u.quota_movie == null ? '' : Number(u.quota_movie)}" ${permEditDisabled(u) ? 'disabled' : ''}></label>
+                        <label for="eu-quota-tv" style="font-size: 0.78rem;">TV quota override<input type="number" min="0" id="eu-quota-tv" aria-label="TV quota override" placeholder="Global default" value="${u.quota_tv == null ? '' : Number(u.quota_tv)}" ${permEditDisabled(u) ? 'disabled' : ''}></label>
                     </div>
                     <p class="muted" style="font-size: 0.72rem; margin: 6px 0 0;">Quota: blank uses the global limit, 0 is unlimited. ${permEditDisabled(u) ? escapeHtml(permEditDisabledReason(u)) : ''}</p>
                 </fieldset>
 
-                <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 1.5rem;">
+                <div class="modal-footer-sticky">
                     <button type="button" id="eu-cancel-btn" class="btn btn-secondary" style="padding: 8px 18px; font-size: 0.85rem;">Cancel</button>
                     <button type="submit" class="btn btn-primary" style="padding: 8px 22px; font-size: 0.85rem;">Save Changes</button>
                 </div>
@@ -486,6 +511,48 @@ window.editUser = function(userId) {
     document.body.appendChild(modal);
 
     modal.querySelector('#eu-cancel-btn').onclick = () => modal.remove();
+
+    const presetSel = modal.querySelector('#eu-preset');
+    const customBox = modal.querySelector('#eu-custom-perms');
+    const roleSel = modal.querySelector('#eu-role');
+    presetSel.onchange = () => {
+        const v = presetSel.value;
+        customBox.hidden = v !== 'custom';
+        if (v !== 'custom') {
+            const bits = window.permissionPresetBits(v);
+            customBox.querySelectorAll('input[data-bit]').forEach(cb => { cb.checked = !!(bits & parseInt(cb.dataset.bit, 10)); });
+            if (roleSel) roleSel.value = v === 'admin' ? 'admin' : 'user';
+        }
+    };
+
+    if (roleSel) {
+        roleSel.onchange = () => {
+            if (roleSel.value === 'admin') {
+                if (presetSel.value !== 'admin') { presetSel.value = 'admin'; presetSel.onchange(); }
+            } else if (presetSel.value === 'admin') {
+                // Account type back to User: drop the admin preset to the next one down (no ADMIN bit).
+                presetSel.value = 'moderator';
+                presetSel.onchange();
+                roleSel.value = 'user';
+            }
+        };
+    }
+
+    const resetTotpBtn = modal.querySelector('#eu-reset-totp');
+    if (resetTotpBtn) {
+        resetTotpBtn.onclick = async () => {
+            if (!confirm(`Remove the authenticator app for ${u.username}? They will sign in without it until they set it up again.`)) return;
+            try {
+                const res = await fetch(`/api/v1/admin/users/${userId}/totp/reset`, { method: 'POST' });
+                const data = await parseApiJson(res);
+                if (!res.ok) throw new Error(data.detail || 'Could not reset the authenticator app');
+                resetTotpBtn.disabled = true;
+                showToast('Authenticator app removed.');
+            } catch (err) {
+                showToast(err.message);
+            }
+        };
+    }
 
     modal.querySelector('#edit-user-form').onsubmit = async (e) => {
         e.preventDefault();
@@ -516,10 +583,11 @@ window.editUser = function(userId) {
             if (!permEditDisabled(u)) {
                 const quota = (id) => { const v = modal.querySelector(id).value.trim(); return v === '' ? null : parseInt(v, 10); };
                 const permBody = { quota_movie: quota('#eu-quota-movie'), quota_tv: quota('#eu-quota-tv') };
-                if (u.role !== 'admin') {
+                if (u.role !== 'admin' && payload.role !== 'admin') {
                     let bits = 0;
                     modal.querySelectorAll('#eu-perms input[data-bit]').forEach(cb => { if (cb.checked) bits |= parseInt(cb.dataset.bit, 10); });
-                    permBody.permissions = bits;
+                    permBody.permissions = submittedPermissionBits(payload.role, presetSel.value, bits);
+                    permBody.role = payload.role;
                 }
                 const pres = await fetch(`/api/v1/admin/users/${userId}/permissions`, {
                     method: 'PUT',
