@@ -19,6 +19,69 @@ window.loadInventoryCounts = async function() {
     }
 };
 
+// True when the user typed a search or picked a resolution or letter filter.
+function hasActiveInventoryQuery() {
+    const q = document.getElementById('search-input')?.value || '';
+    const resolution = document.getElementById('filter-resolution')?.value || '';
+    return !!(q || resolution || selectedLetter);
+}
+
+// Shown only when the whole library is empty. A single empty tab gets a neutral message instead.
+async function renderEmptyLibrary(container) {
+    let total = 0;
+    try {
+        const res = await fetch('/api/v1/inventory/counts');
+        if (res.ok) {
+            const data = await res.json();
+            total = (data.movie_count || 0) + (data.tv_show_count || 0);
+        }
+    } catch (err) {
+        total = 0;
+    }
+    if (total > 0) {
+        const label = selectedMediaType === 'tv' ? 'TV shows' : 'movies';
+        container.innerHTML = `<p class="muted">No ${label} here yet.</p>`;
+        return;
+    }
+    if (window.isAdminUser && window.isAdminUser()) {
+        const card = window.isSetupCardDismissed && window.isSetupCardDismissed()
+            ? 'Open <a href="#admin">Setup</a>'
+            : 'Work through the checklist above';
+        container.innerHTML = `<p class="muted">The library is empty. ${card}, or <a href="#paths">add a library path</a>.</p>`;
+    } else {
+        container.innerHTML = '<p class="muted">The library is empty. Ask an admin to add media.</p>';
+    }
+}
+
+// Keep search text, sort and letter in the hash so reload and Back keep the user's place.
+window.writeInventoryHash = function() {
+    const current = (location.hash || '').replace('#', '').split(/[/?]/)[0] || 'inventory';
+    if (current !== 'inventory') return;
+    const params = new URLSearchParams();
+    const q = document.getElementById('search-input')?.value || '';
+    if (q) params.set('q', q);
+    if (selectedSort !== 'title') params.set('sort', selectedSort);
+    if (selectedLetter) params.set('letter', selectedLetter);
+    const qs = params.toString();
+    const next = '#inventory' + (qs ? '?' + qs : '');
+    if (location.hash !== next) history.replaceState(history.state, '', next);
+};
+
+// Apply '#inventory?q=..&sort=..&letter=..' to the controls. Absent keys reset to defaults.
+window.restoreInventoryState = function(hash) {
+    const params = window.parseHashQuery(hash).params;
+    selectedSort = params.get('sort') || 'title';
+    selectedLetter = (params.get('letter') || '').slice(0, 1);
+    const input = document.getElementById('search-input');
+    if (input) input.value = params.get('q') || '';
+    document.querySelectorAll('.az-letter-btn').forEach(b => {
+        b.classList.toggle('active', (b.dataset.letter || '') === selectedLetter);
+    });
+    const jump = document.getElementById('inv-jump-letter');
+    if (jump) jump.value = selectedLetter;
+    updateFilterChip();
+};
+
 window.loadInventory = async function(offset = 0) {
     currentOffset = offset;
     const container = document.getElementById('inventory-container');
@@ -34,6 +97,11 @@ window.loadInventory = async function(offset = 0) {
     if (resolution) url += `&resolution=${encodeURIComponent(resolution)}`;
     if (selectedLetter) url += `&letter=${encodeURIComponent(selectedLetter)}`;
     if (selectedSort !== 'title') url += `&sort=${encodeURIComponent(selectedSort)}`;
+    window.writeInventoryHash();
+
+    if (window.isAdminUser && window.isAdminUser() && window.renderFirstRunChecklist) {
+        window.renderFirstRunChecklist('setup-checklist-library');
+    }
 
     try {
         const res = await fetch(url);
@@ -55,17 +123,26 @@ window.loadInventory = async function(offset = 0) {
 
 function renderInventoryGrid(items, container) {
     if (!items || items.length === 0) {
-        container.innerHTML = '<p class="muted">No media items found matching query.</p>';
+        if (hasActiveInventoryQuery()) {
+            container.innerHTML = '<p class="muted">No media items found matching query.</p>';
+        } else {
+            renderEmptyLibrary(container);
+        }
         return;
     }
 
     const displayItems = selectedMediaType ? items.filter(item => item.media_type === selectedMediaType) : items;
 
     if (!displayItems || displayItems.length === 0) {
-        container.innerHTML = '<p class="muted">No media items found matching query.</p>';
+        if (hasActiveInventoryQuery()) {
+            container.innerHTML = '<p class="muted">No media items found matching query.</p>';
+        } else {
+            renderEmptyLibrary(container);
+        }
         return;
     }
 
+    const isAdmin = !!(window.isAdminUser && window.isAdminUser());
     container.innerHTML = displayItems.map(item => {
         const badgeClass = item.resolution === '4K' ? 'badge-4k' : (item.resolution === '1080p' ? 'badge-1080p' : 'badge-sd');
         const sizeMb = formatGB(item.size_bytes) + ' GB';
@@ -83,17 +160,17 @@ function renderInventoryGrid(items, container) {
                 </div>
                 <div class="media-title" title="${escapeHtml(item.title)}"${detailClick}>${escapeHtml(item.title)}</div>
                 <div id="meta-${item.id}"></div>
-                ${renderPlaybackBadge(item.play_count, item.last_played_at, item.play_sources)}
-                <div class="media-specs mt-2">
-                    <div><b>Codec:</b> ${item.video_codec.toUpperCase()} / ${item.audio_codec.toUpperCase()} (${item.audio_channels}ch)</div>
-                    <div><b>Size:</b> ${sizeMb} | <b>Score:</b> ${item.quality_score} pts</div>
+                ${window.featureEnabled('playback') ? renderPlaybackBadge(item.play_count, item.last_played_at, item.play_sources) : ''}
+                ${isAdmin ? `<div class="media-specs mt-2">
+                    <div><b>Codec:</b> ${escapeHtml(String(item.video_codec || '').toUpperCase())} / ${escapeHtml(String(item.audio_codec || '').toUpperCase())} (${escapeHtml(item.audio_channels)}ch)</div>
+                    <div><b>Size:</b> ${sizeMb} | <b>Score:</b> ${escapeHtml(item.quality_score)} pts</div>
                     <div style="font-size: 0.75rem; overflow-wrap: break-word; word-break: break-word;" title="${escapeHtml(item.path)}"><b>Path:</b> ${escapeHtml(item.path)}</div>
                 </div>
                 <div style="margin-top: 0.75rem; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 0.5rem; text-align: right;">
-                    <button class="btn btn-secondary" style="font-size: 0.75rem; padding: 4px 10px; color: #f87171; border-color: rgba(239,68,68,0.25);" data-id="${escapeHtml(item.id)}" data-path="${escapeHtml(item.path)}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">
+                    <button class="btn btn-secondary btn-sm btn-danger-quiet" data-id="${escapeHtml(item.id)}" data-path="${escapeHtml(item.path)}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">
                         🗑️ Delete File
                     </button>
-                </div>
+                </div>` : ''}
             </div>
         `;
     }).join('');
@@ -203,9 +280,9 @@ async function loadCardArtwork(itemId, title, mediaType, path) {
 
                 artElem.innerHTML = `
                     <div style="position: relative; height: 130px; border-radius: var(--radius-md); overflow: hidden; margin-bottom: 0.75rem; background: #000; border: 1px solid var(--border-color);">
-                        <img src="${bgImage}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.7; filter: brightness(0.9);" onerror="this.style.display='none'">
-                        ${logoImage ? `<img src="${logoImage}" loading="lazy" decoding="async" style="position: absolute; bottom: 8px; left: 8px; max-height: 38px; max-width: 65%; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.9));">` : ''}
-                        ${posterImage ? `<img src="${posterImage}" loading="lazy" decoding="async" style="position: absolute; top: 6px; right: 6px; height: 70px; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,0,0,0.8); border: 1px solid rgba(255,255,255,0.2);">` : ''}
+                        <img src="${bgImage}" alt="" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.7; filter: brightness(0.9);" onerror="this.style.display='none'">
+                        ${logoImage ? `<img src="${logoImage}" alt="${escapeHtml(title)}" loading="lazy" decoding="async" style="position: absolute; bottom: 8px; left: 8px; max-height: 38px; max-width: 65%; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.9));">` : ''}
+                        ${posterImage ? `<img src="${posterImage}" alt="" loading="lazy" decoding="async" style="position: absolute; top: 6px; right: 6px; height: 70px; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,0,0,0.8); border: 1px solid rgba(255,255,255,0.2);">` : ''}
                         ${art.source ? `<span style="position: absolute; bottom: 4px; right: 6px; font-size: 0.65rem; color: #fff; background: rgba(0,0,0,0.6); padding: 1px 4px; border-radius: 3px;">🎨 ${art.source}</span>` : ''}
                     </div>
                 `;
@@ -266,7 +343,11 @@ function getShowNameFromPath(item) {
 
 function renderTVShowsBySeason(items, container) {
     if (!items || items.length === 0) {
-        container.innerHTML = '<p class="muted">No TV shows found matching query.</p>';
+        if (hasActiveInventoryQuery()) {
+            container.innerHTML = '<p class="muted">No TV shows found matching query.</p>';
+        } else {
+            renderEmptyLibrary(container);
+        }
         return;
     }
 
@@ -315,7 +396,7 @@ function renderTVShowsBySeason(items, container) {
                     <div style="width: 100%;">
                         <h3 style="font-size: 1.3rem; font-weight: 700; color: var(--text-primary);"${showDetail}>📺 ${escapeHtml(showTitle)}</h3>
                         <span class="muted" style="font-size: 0.85rem;">${seasonNums.length} Season${seasonNums.length === 1 ? '' : 's'} • ${totalEpisodes} Total Episode${totalEpisodes === 1 ? '' : 's'}</span>
-                        <div style="display: flex; align-items: center; gap: 4px;"><b style="font-size: 0.72rem; color: var(--text-secondary);">Series Total:</b>${renderPlaybackBadge(totalPlays, latestPlayedAt, Array.from(showSources))}</div>
+                        <div style="display: flex; align-items: center; gap: 4px;"><b style="font-size: 0.72rem; color: var(--text-secondary);">Series Total:</b>${window.featureEnabled('playback') ? renderPlaybackBadge(totalPlays, latestPlayedAt, Array.from(showSources)) : ''}</div>
                         <div id="tv-show-meta-${showIdx}"></div>
                     </div>
                 </div>
@@ -340,7 +421,7 @@ function renderTVShowsBySeason(items, container) {
                                                 <span style="font-weight: 700; color: var(--accent-color); font-size: 0.85rem; background: var(--accent-light); padding: 2px 8px;">${epCode}</span>
                                             </div>
                                             <div style="font-weight: 600; font-size: 0.95rem; color: var(--text-primary); margin-bottom: 0.35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(ep.title)}">${escapeHtml(ep.title || 'Episode ' + ep.episode)}</div>
-                                            ${renderPlaybackBadge(ep.play_count, ep.last_played_at, ep.play_sources)}
+                                            ${window.featureEnabled('playback') ? renderPlaybackBadge(ep.play_count, ep.last_played_at, ep.play_sources) : ''}
                                             <div id="ep-meta-${ep.id}" data-ep-id="${ep.id}" data-show="${safeShowTitle}" data-season="${sNum}" data-episode="${ep.episode || 0}"></div>
 
                                             <div class="media-specs">
@@ -349,7 +430,7 @@ function renderTVShowsBySeason(items, container) {
                                                 <div style="font-size: 0.72rem; word-break: break-all; margin-top: 0.35rem; color: var(--text-secondary);" title="${escapeHtml(ep.path)}"><b>Path:</b> ${escapeHtml(ep.path)}</div>
                                             </div>
                                             <div style="margin-top: 0.75rem; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 0.5rem; text-align: right;">
-                                                <button class="btn btn-secondary" style="font-size: 0.75rem; padding: 4px 10px; color: #f87171; border-color: rgba(239,68,68,0.25);" data-id="${escapeHtml(ep.id)}" data-path="${escapeHtml(ep.path)}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">
+                                                <button class="btn btn-secondary btn-sm btn-danger-quiet" data-id="${escapeHtml(ep.id)}" data-path="${escapeHtml(ep.path)}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">
                                                     🗑️ Delete File
                                                 </button>
                                             </div>
@@ -422,9 +503,9 @@ async function loadTVShowArtwork(showIdx, showTitle) {
 
                 artContainer.innerHTML = `
                     <div style="position: relative; height: 160px; border-radius: var(--radius-md); overflow: hidden; margin-bottom: 1rem; background: #000; border: 1px solid var(--border-color);">
-                        <img src="${bgImage}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.65; filter: brightness(0.95);" onerror="this.style.display='none'">
-                        ${logoImage ? `<img src="${logoImage}" loading="lazy" decoding="async" style="position: absolute; bottom: 12px; left: 12px; max-height: 50px; max-width: 60%; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.9));">` : ''}
-                        ${posterImage ? `<img src="${posterImage}" loading="lazy" decoding="async" style="position: absolute; top: 10px; right: 10px; height: 90px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.85); border: 1px solid rgba(255,255,255,0.2);">` : ''}
+                        <img src="${bgImage}" alt="" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.65; filter: brightness(0.95);" onerror="this.style.display='none'">
+                        ${logoImage ? `<img src="${logoImage}" alt="${escapeHtml(showTitle)}" loading="lazy" decoding="async" style="position: absolute; bottom: 12px; left: 12px; max-height: 50px; max-width: 60%; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.9));">` : ''}
+                        ${posterImage ? `<img src="${posterImage}" alt="" loading="lazy" decoding="async" style="position: absolute; top: 10px; right: 10px; height: 90px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.85); border: 1px solid rgba(255,255,255,0.2);">` : ''}
                         ${art.source ? `<span style="position: absolute; bottom: 6px; right: 10px; font-size: 0.7rem; color: #fff; background: rgba(0,0,0,0.7); padding: 2px 6px; border-radius: 3px;">🎨 ${art.source}</span>` : ''}
                     </div>
                 `;
@@ -516,11 +597,21 @@ document.addEventListener('DOMContentLoaded', () => {
                     b.classList.remove('active');
                 }
             });
+            const jump = document.getElementById('inv-jump-letter');
+            if (jump) jump.value = selectedLetter;
             window.loadInventory(0);
-            if (window.matchMedia('(max-width: 768px)').matches) {
+            if (window.matchMedia('(max-width: 700px)').matches) {
                 document.getElementById('inventory-container')?.scrollIntoView({ block: 'start' });
             }
         });
+    });
+
+    // Phone "Jump to letter" select: same letter filter, driven through the strip buttons.
+    document.getElementById('inv-jump-letter')?.addEventListener('change', (e) => {
+        const letter = e.target.value || '';
+        const btn = Array.from(document.querySelectorAll('#az-jump-strip .az-letter-btn'))
+            .find(b => (b.dataset.letter || '') === letter);
+        if (btn) btn.click();
     });
 
     let debounceTimer;
@@ -533,7 +624,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (filterRes) filterRes.addEventListener('change', () => { updateFilterChip(); window.loadInventory(0); });
     initInvFilterSheet();
-    initAzEdgeScrub();
     updateFilterChip();
 
     if (rescanBtn) {
@@ -571,7 +661,7 @@ async function loadTVEpisodeMetadata(showTitle, season, episode, itemId) {
         if (meta.poster_path) {
             const proxiedStill = `/api/v1/integrations/imgproxy?url=${encodeURIComponent(meta.poster_path)}&w=400&h=225`;
             content += `<div style="position: relative; height: 95px; border-radius: 4px; overflow: hidden; margin: 0.4rem 0 0.5rem 0; background: #000; border: 1px solid var(--border-color);">
-                <img src="${proxiedStill}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.85;" onerror="this.parentElement.style.display='none'">
+                <img src="${proxiedStill}" alt="" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover; opacity: 0.85;" onerror="this.parentElement.style.display='none'">
             </div>`;
         }
 
@@ -673,30 +763,4 @@ function initInvFilterSheet() {
         if (e.key === 'Escape') window.closeInvFilterSheet();
     });
     window.addEventListener('hashchange', () => document.body.classList.remove('inv-guide-open'));
-}
-
-// ---- Phone A-Z edge index: drag to scrub ----
-function initAzEdgeScrub() {
-    const strip = document.getElementById('az-jump-strip');
-    if (!strip) return;
-    const isPhone = () => window.matchMedia('(max-width: 768px)').matches;
-    let lastLetter = null;
-    let timer = null;
-    const pick = (e) => {
-        if (!isPhone()) return;
-        e.preventDefault();
-        const t = e.touches[0];
-        if (!t) return;
-        const el = document.elementFromPoint(t.clientX, t.clientY);
-        const btn = el && el.closest ? el.closest('.az-letter-btn') : null;
-        if (!btn || !strip.contains(btn)) return;
-        const letter = btn.dataset.letter || '';
-        if (letter === lastLetter) return;
-        lastLetter = letter;
-        clearTimeout(timer);
-        timer = setTimeout(() => btn.click(), 150);
-    };
-    strip.addEventListener('touchstart', (e) => { lastLetter = null; pick(e); }, { passive: false });
-    strip.addEventListener('touchmove', pick, { passive: false });
-    strip.addEventListener('touchend', () => { lastLetter = null; });
 }

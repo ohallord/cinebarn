@@ -3,14 +3,14 @@ from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Response, Request, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from media_manager.database import get_async_db
-from media_manager.models import User, PasskeyCredential
+from media_manager.models import User, PasskeyCredential, RecoveryCode
 from media_manager.permissions import ALL as ALL_PERMISSIONS, effective_permissions, has_permission
 from media_manager.config import INITIAL_ADMIN_USER, INITIAL_ADMIN_PASSWORD
-from media_manager.web.services import auth_challenges
+from media_manager.web.services import auth_challenges, totp
 from media_manager.web.services.rate_limit import SlidingWindowLimiter, enforce, pad_to_floor
 from media_manager.web.services.auth import (
     hash_password, verify_password, create_access_token, decode_access_token
@@ -101,9 +101,27 @@ async def get_current_active_user(user: User = Depends(get_current_user)) -> Use
         )
     return user
 
-async def get_admin_user(user: User = Depends(get_current_active_user)) -> User:
+async def admin_totp_blocked(db: AsyncSession, user) -> bool:
+    """Non-raising form of the policy check: True for an admin who must enrol an
+    authenticator. Read-only handlers that serve every role use it to treat such an
+    admin as a non-admin (redact) instead of returning 403."""
+    return await totp.enrol_required(db, user)
+
+
+async def enforce_admin_totp_policy(db: AsyncSession, user: User) -> None:
+    """403 totp_enrol_required for an admin without an authenticator while
+    require_totp_for_admins is on. The one place the policy is enforced: call it from
+    every dependency or handler that grants admin power. Routes built on
+    get_current_active_user (/me, /logout, /auth/totp/*) stay open so the admin can enrol."""
+    if await admin_totp_blocked(db, user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="totp_enrol_required")
+
+
+async def get_admin_user(user: User = Depends(get_current_active_user),
+                         db: AsyncSession = Depends(get_async_db)) -> User:
     if user.role != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+    await enforce_admin_totp_policy(db, user)
     return user
 
 
@@ -112,7 +130,10 @@ def require_permission(flag: int):
     Dependency factory: 403 unless the (DB-loaded) user holds `flag`. Admins hold
     every permission. Permissions are never read from the JWT.
     """
-    async def _require_permission(user: User = Depends(get_current_active_user)) -> User:
+    async def _require_permission(user: User = Depends(get_current_active_user),
+                                  db: AsyncSession = Depends(get_async_db)) -> User:
+        # An admin holds every permission, so the authenticator policy applies to them here too.
+        await enforce_admin_totp_policy(db, user)
         if not has_permission(user, flag):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You do not have permission to do this")
         return user
@@ -143,10 +164,13 @@ _forgot_ip_limiter = SlidingWindowLimiter(30, 600)
 _forgot_user_limiter = SlidingWindowLimiter(10, 600)
 _verify_ip_limiter = SlidingWindowLimiter(60, 60)
 _verify_token_limiter = SlidingWindowLimiter(10, 60)
+# Code checks for a signed-in user (enrol, disable, regenerate), keyed by user id.
+_totp_user_limiter = SlidingWindowLimiter(20, 60)
 
 
 def reset_rate_limiters() -> None:
-    for lim in (_forgot_ip_limiter, _forgot_user_limiter, _verify_ip_limiter, _verify_token_limiter):
+    for lim in (_forgot_ip_limiter, _forgot_user_limiter, _verify_ip_limiter, _verify_token_limiter,
+                _totp_user_limiter):
         lim.reset()
 
 
@@ -161,6 +185,7 @@ def _limit_verify(request: Request, temp_token: str) -> None:
 class Verify2FARequest(BaseModel):
     temp_token: str
     code: str
+    method: str = "email"  # "email" (emailed code), "totp" (authenticator app) or "recovery"
 
 @router.post("/login")
 async def login(req: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_async_db)):
@@ -191,6 +216,14 @@ async def login(req: LoginRequest, request: Request, response: Response, db: Asy
         raise HTTPException(status_code=401, detail="Invalid username or password")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
+
+    if user.totp_enabled and user.totp_secret_enc:
+        # Authenticator app: no code is generated or emailed. The challenge only proves the
+        # password step passed; the code itself is checked against the user's TOTP secret.
+        if not await auth_challenges.issue_allowed(db, "totp", user.id):
+            raise HTTPException(status_code=429, detail="Too many sign-in attempts. Try again in a few minutes.")
+        temp_token, _unused = await auth_challenges.issue(db, "totp", user.id)
+        return {"status": "requires_2fa", "two_factor_method": "totp", "temp_token": temp_token}
 
     if user.two_factor_enabled:
         if not await auth_challenges.issue_allowed(db, "2fa", user.id):
@@ -227,12 +260,93 @@ async def login(req: LoginRequest, request: Request, response: Response, db: Asy
             "role": user.role,
             "must_change_password": user.must_change_password
         },
+        "totp_enrol_required": await totp.enrol_required(db, user),
         "access_token": token
     }
+
+async def accept_totp_code(db: AsyncSession, user: User, code: str) -> bool:
+    """True once for each valid current code: the matched step must be newer than the last
+    accepted one, and the update is conditional so two replicas cannot both accept it."""
+    if not user.totp_secret_enc:
+        return False
+    try:
+        secret = totp.decrypt_secret(user.totp_secret_enc)
+    except ValueError:
+        return False
+    step = totp.match_step(secret, code)
+    if step is None:
+        return False
+    res = await db.execute(update(User).where(User.id == user.id, User.totp_last_step < step)
+                           .values(totp_last_step=step))
+    await db.commit()
+    return res.rowcount == 1
+
+
+async def accept_recovery_code(db: AsyncSession, user: User, code: str) -> bool:
+    res = await db.execute(update(RecoveryCode).where(
+        RecoveryCode.user_id == user.id, RecoveryCode.code_hash == totp.hash_recovery_code(code),
+        RecoveryCode.used_at.is_(None)).values(used_at=datetime.utcnow()))
+    await db.commit()
+    return res.rowcount == 1
+
+
+async def check_code_for_user(db: AsyncSession, user: User, code: str, allow_recovery: bool = False) -> None:
+    """Fail-closed key check, attempt reservation (429 over the limit), then the code check.
+    A wrong code keeps its reserved attempt; a right one refunds it. Raises 503, 429 or 400."""
+    enforce(_totp_user_limiter, user.id)
+    totp.ensure_usable(user)
+    attempt = await totp.begin_attempt(db, user.id)
+    ok = await accept_totp_code(db, user, code)
+    if not ok and allow_recovery:
+        ok = await accept_recovery_code(db, user, code)
+    if not ok:
+        raise HTTPException(status_code=400, detail="Incorrect verification code.")
+    await totp.refund_attempt(db, attempt)
+
+
+async def _check_totp_login(req: Verify2FARequest, db: AsyncSession) -> User:
+    user_id = await auth_challenges.claim(
+        db, "totp", req.temp_token, "Invalid or expired session.", "Incorrect verification code.")
+    user = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
+    if user is None or not user.is_active or not user.totp_enabled:
+        raise HTTPException(status_code=400, detail="Invalid or expired session.")
+    totp.ensure_usable(user)
+    attempt = await totp.begin_attempt(db, user.id)
+    if req.method == "recovery":
+        ok = await accept_recovery_code(db, user, req.code)
+    else:
+        ok = await accept_totp_code(db, user, req.code)
+    if not ok:
+        raise HTTPException(status_code=400, detail="Incorrect verification code.")
+    # The challenge is single-use: exactly one request wins it.
+    if not await auth_challenges.consume(db, req.temp_token):
+        raise HTTPException(status_code=400, detail="Invalid or expired session.")
+    await totp.refund_attempt(db, attempt)
+    return user
+
 
 @router.post("/verify-2fa")
 async def verify_2fa(req: Verify2FARequest, request: Request, response: Response, db: AsyncSession = Depends(get_async_db)):
     _limit_verify(request, req.temp_token)
+    if req.method in ("totp", "recovery"):
+        started = time.monotonic()
+        try:
+            user = await _check_totp_login(req, db)
+        finally:
+            # Same answer time whether the code was right, wrong or the user is locked out.
+            await pad_to_floor(started, totp.PAD_SECONDS)
+        user.last_login_at = datetime.utcnow()
+        await db.commit()
+        token = issue_session(user, request, response)
+        return {
+            "status": "success",
+            "user": {"id": user.id, "username": user.username, "role": user.role,
+                     "must_change_password": user.must_change_password},
+            "totp_enrol_required": await totp.enrol_required(db, user),
+            "access_token": token,
+        }
+    if req.method != "email":
+        raise HTTPException(status_code=400, detail="Unknown verification method.")
     user_id = await auth_challenges.verify(
         db, "2fa", req.temp_token, req.code,
         "Invalid or expired session.", "Incorrect 2FA verification code.",
@@ -260,6 +374,7 @@ async def verify_2fa(req: Verify2FARequest, request: Request, response: Response
             "role": user.role,
             "must_change_password": user.must_change_password
         },
+        "totp_enrol_required": await totp.enrol_required(db, user),
         "access_token": token
     }
 
@@ -269,7 +384,8 @@ async def logout(response: Response):
     return {"message": "Successfully logged out"}
 
 @router.get("/me")
-async def get_me(user: Optional[User] = Depends(get_current_user_optional)):
+async def get_me(user: Optional[User] = Depends(get_current_user_optional),
+                 db: AsyncSession = Depends(get_async_db)):
     if not user:
         return {"user": None}
     return {
@@ -281,6 +397,8 @@ async def get_me(user: Optional[User] = Depends(get_current_user_optional)):
             "notify_on_available": bool(getattr(user, "notify_on_available", True)),
             "has_email": bool(user.email),
             "permissions": effective_permissions(user),
+            "totp_enabled": bool(user.totp_enabled),
+            "totp_enrol_required": await totp.enrol_required(db, user),
         }
     }
 

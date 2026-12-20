@@ -6,7 +6,8 @@ window.loadDuplicates = async function(forceRefresh = false) {
     container.innerHTML = '<div class="loading-spinner">Scanning and ranking duplicate files...</div>';
 
     try {
-        const url = forceRefresh ? '/api/v1/inventory/duplicates?force_refresh=true' : '/api/v1/inventory/duplicates';
+        const sort = window._duplicatesSort || 'reclaimable';
+        const url = `/api/v1/inventory/duplicates?sort=${encodeURIComponent(sort)}${forceRefresh ? '&force_refresh=true' : ''}`;
         const res = await fetch(url);
         if (!res.ok) throw new Error('Failed to fetch duplicates');
         const data = await res.json();
@@ -54,12 +55,18 @@ function renderDuplicatesView(data, container) {
                     </p>
                 </div>
 
-                <div style="display: flex; gap: 10px;">
-                    <button class="btn btn-secondary touch-44" style="font-size: 0.85rem; padding: 8px 16px;" onclick="window.loadDuplicates(true)">
+                <div class="dup-toolbar">
+                    <label for="dup-sort" class="muted" style="font-size: 0.8rem;">Sort</label>
+                    <select id="dup-sort" class="form-control" style="padding: 6px 10px; min-height: 44px;" onchange="window._duplicatesSort = this.value; window.loadDuplicates(false)">
+                        <option value="reclaimable" ${(window._duplicatesSort || 'reclaimable') === 'reclaimable' ? 'selected' : ''}>Largest first</option>
+                        <option value="updated" ${window._duplicatesSort === 'updated' ? 'selected' : ''}>Newest</option>
+                        <option value="title" ${window._duplicatesSort === 'title' ? 'selected' : ''}>Title</option>
+                    </select>
+                    <button class="btn btn-secondary touch-44" onclick="window.loadDuplicates(true)">
                         🔄 Refresh
                     </button>
                     ${totalWorseCount > 0 ? `
-                        <button class="btn btn-danger" style="font-size: 0.88rem; padding: 8px 18px; font-weight: 600; background: linear-gradient(135deg, #ef4444, #dc2626);" onclick="deleteWorseDuplicates('all')">
+                        <button class="btn btn-danger" onclick="deleteWorseDuplicates('all')">
                             🗑️ Clean All Worse Duplicates (${totalWorseCount} Files)
                         </button>
                     ` : ''}
@@ -85,7 +92,7 @@ function renderDuplicatesView(data, container) {
                         </div>
 
                         ${worseItems.length > 0 ? `
-                            <button class="btn btn-secondary" style="font-size: 0.8rem; padding: 6px 12px; color: #f87171; border-color: rgba(239,68,68,0.3);" onclick="deleteWorseDuplicates('${g.id}')">
+                            <button class="btn btn-secondary btn-sm btn-danger-quiet dup-action" onclick="deleteWorseDuplicates('${g.id}')">
                                 🗑️ Delete Worse Versions in Group
                             </button>
                         ` : ''}
@@ -110,7 +117,7 @@ function renderDuplicatesView(data, container) {
                     ` : ''}
 
                     <!-- WORSE VERSIONS (RECOMMENDED TO DELETE) -->
-                    <div style="font-size: 0.88rem; font-weight: 600; margin-bottom: 0.6rem; color: #f87171; display: flex; align-items: center; gap: 6px;">
+                    <div style="font-size: 0.88rem; font-weight: 600; margin-bottom: 0.6rem; color: var(--status-declined); display: flex; align-items: center; gap: 6px;">
                         ⚠️ Recommended for Deletion (${worseItems.length} Lower Quality File${worseItems.length === 1 ? '' : 's'}):
                     </div>
                     <div style="display: flex; flex-direction: column; gap: 0.6rem;">
@@ -120,7 +127,7 @@ function renderDuplicatesView(data, container) {
                                 <div style="background: rgba(239, 68, 68, 0.06); padding: 0.85rem; border: 1px solid rgba(239, 68, 68, 0.2); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
                                     <div style="flex: 1; min-width: 200px;">
                                         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 4px;">
-                                            <span class="badge badge-sd" style="background: rgba(239,68,68,0.2); color: #f87171;">${escapeHtml(c.resolution)}</span>
+                                            <span class="badge badge-sd" style="background: transparent; color: var(--status-declined); border: 1px solid var(--status-declined);">${escapeHtml(c.resolution)}</span>
                                             <span style="font-weight: 600; font-size: 0.88rem;">Score: ${c.quality_score} pts</span>
                                             <span style="font-size: 0.82rem; color: var(--text-secondary);">${cSizeGb} GB</span>
                                         </div>
@@ -128,7 +135,7 @@ function renderDuplicatesView(data, container) {
                                             <b>Path:</b> ${escapeHtml(c.path)}
                                         </div>
                                     </div>
-                                    <button class="btn btn-danger" style="font-size: 0.78rem; padding: 6px 12px; white-space: nowrap;" data-id="${escapeHtml(c.id)}" data-path="${escapeHtml(c.path)}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">
+                                    <button class="btn btn-danger btn-sm dup-action" data-id="${escapeHtml(c.id)}" data-path="${escapeHtml(c.path)}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">
                                         🗑️ Delete File
                                     </button>
                                 </div>
@@ -161,10 +168,10 @@ window.showConfirmDeleteModal = function({ title, message, path, onConfirm }) {
             ` : ''}
 
             <div style="display: flex; gap: 12px; justify-content: center;">
-                <button id="modal-cancel-btn" class="btn btn-secondary" style="padding: 8px 20px; font-size: 0.88rem;">
+                <button id="modal-cancel-btn" class="btn btn-secondary">
                     Cancel
                 </button>
-                <button id="modal-confirm-btn" class="btn btn-danger" style="padding: 8px 22px; font-size: 0.88rem; font-weight: 600; background: linear-gradient(135deg, #ef4444, #dc2626);">
+                <button id="modal-confirm-btn" class="btn btn-danger">
                     🗑️ Confirm Delete
                 </button>
             </div>
@@ -282,7 +289,7 @@ window.deleteWorseDuplicates = async function(groupId) {
                             <h4 style="margin: 0; font-size: 1.1rem;">${isPartial ? '⚠️ Cleanup Completed with Permission Warnings' : '⚡ High-Speed Deletion Complete!'}</h4>
                             <p style="margin: 4px 0 0 0; font-size: 0.9rem;">${statusMsg}</p>
                         </div>
-                        <button class="btn btn-secondary" style="font-size: 0.8rem; padding: 6px 12px; border-color: currentColor; color: currentColor;" onclick="this.parentElement.remove()">Dismiss</button>
+                        <button class="btn btn-secondary" style="border-color: currentColor; color: currentColor;" onclick="this.parentElement.remove()">Dismiss</button>
                     `;
                     freshContainer.insertBefore(banner, freshContainer.firstChild);
                 }

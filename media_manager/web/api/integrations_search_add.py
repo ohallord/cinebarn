@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from media_manager.database import get_async_db
 from media_manager.models import IntegrationConfig, User, MediaItem, MetadataCache, AppLogEvent
 from media_manager import permissions as perm
-from media_manager.web.api.auth import get_current_active_user, require_permission
+from media_manager.web.api.auth import admin_totp_blocked, get_current_active_user, require_permission
 from media_manager.web.services import request_status, request_policy
 
 import logging
@@ -51,11 +51,12 @@ async def search_media_local_and_remote(
         search_type = "tv"
 
     # Step 1: Search local inventory database
+    role = user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
+    is_admin = role == "admin"
+    # Host file paths are admin-only: non-admins match on title alone.
+    title_match = MediaItem.title.ilike(f"%{clean_term}%")
     local_query = select(MediaItem).where(
-        or_(
-            MediaItem.title.ilike(f"%{clean_term}%"),
-            MediaItem.path.ilike(f"%{clean_term}%")
-        )
+        or_(title_match, MediaItem.path.ilike(f"%{clean_term}%")) if is_admin else title_match
     )
     if search_type in ["movie", "tv"]:
         local_query = local_query.where(MediaItem.media_type == search_type)
@@ -67,7 +68,7 @@ async def search_media_local_and_remote(
         {
             "id": item.id,
             "title": item.title,
-            "path": item.path,
+            **({"path": item.path} if is_admin else {}),
             "media_type": item.media_type,
             "resolution": item.resolution,
             "quality_score": item.quality_score,
@@ -200,7 +201,9 @@ async def search_media_local_and_remote(
 
     # Query request user mappings if current user is admin
     tmdb_req_map, tvdb_req_map = {}, {}
-    if getattr(user, "role", None) == "admin":
+    # An admin who still has to enrol an authenticator is treated as a non-admin here.
+    sees_requesters = getattr(user, "role", None) == "admin" and not await admin_totp_blocked(db, user)
+    if sees_requesters:
         tmdb_req_map, tvdb_req_map, _ = await _core._get_request_user_mappings(db)
 
     # Fetch library IDs to check if they are already added
@@ -224,7 +227,7 @@ async def search_media_local_and_remote(
     # Add Radarr / Sonarr results for missing items
     for remote in remote_results:
         req_by = None
-        if getattr(user, "role", None) == "admin":
+        if sees_requesters:
             if search_type == "movie":
                 req_by = tmdb_req_map.get(remote.get("tmdbId"))
             else:
@@ -461,6 +464,13 @@ async def _queue_pending(db: AsyncSession, user, media_type: str, title: str, pa
             "message": f"Request for \"{title}\" submitted. An admin needs to approve it before it is added."}
 
 
+def _drop_staff_only_options(req, user) -> None:
+    """Quality profile and search_now are request-staff choices; everyone else gets the defaults."""
+    if not perm.has_permission(user, perm.MANAGE_REQUESTS):
+        req.quality_profile_id = None
+        req.search_now = True
+
+
 @router.post("/add")
 async def add_media_to_arr(
     req: AddMediaRequest,
@@ -471,6 +481,7 @@ async def add_media_to_arr(
     Adds a movie or show directly into Radarr or Sonarr with profile and root folder.
     Users without AUTO_APPROVE get a pending request instead (replayed on approval).
     """
+    _drop_staff_only_options(req, user)
     media_type = "movie" if req.type == "movie" else "tv"
     if not await _gate_request(db, user, media_type):
         service_name = "radarr" if media_type == "movie" else "sonarr"
@@ -605,7 +616,7 @@ class SearchTriggerRequest(BaseModel):
 @router.post("/search-trigger")
 async def trigger_media_search(
     req: SearchTriggerRequest,
-    user: User = Depends(get_current_active_user),
+    user: User = Depends(require_permission(perm.MANAGE_REQUESTS)),
     db: AsyncSession = Depends(get_async_db)
 ):
     """
@@ -683,6 +694,7 @@ async def add_movie_by_tmdb_id(
     Radarr's own movie data for that TMDb ID so the correct titleSlug/images/etc. are used.
     Users without AUTO_APPROVE get a pending request instead (replayed on approval).
     """
+    _drop_staff_only_options(req, user)
     if not await _gate_request(db, user, "movie"):
         client, movie_data = await _lookup_movie(db, req.tmdb_id)
         qp, root, qp_name = await _validated_options(client, "radarr", req.quality_profile_id, None)
@@ -773,6 +785,7 @@ async def add_tv_show_by_tmdb_id(
     first, then Sonarr's own lookup service for that tvdb_id.
     Users without AUTO_APPROVE get a pending request instead (replayed on approval).
     """
+    _drop_staff_only_options(req, user)
     if not await _gate_request(db, user, "tv"):
         client, series_data, tvdb_id = await _lookup_series(db, req.tmdb_id)
         qp, root, qp_name = await _validated_options(client, "sonarr", req.quality_profile_id, None)
@@ -832,7 +845,7 @@ async def _execute_add_tv_by_tmdb(req: AddTvByTmdbRequest, user, db: AsyncSessio
 async def get_add_options(
     type: str = Query("movie"),
     db: AsyncSession = Depends(get_async_db),
-    user: User = Depends(get_current_active_user)
+    user: User = Depends(require_permission(perm.MANAGE_REQUESTS))
 ):
     """Quality profiles (and default id) for the add confirmation sheet."""
     service = "radarr" if type == "movie" else "sonarr"

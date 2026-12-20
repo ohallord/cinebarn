@@ -38,8 +38,25 @@ class User(Base):
     # Per-user request quota overrides (NULL = use the global setting; 0 = unlimited).
     quota_movie = Column(Integer, nullable=True)
     quota_tv = Column(Integer, nullable=True)
+    # Authenticator app (TOTP, RFC 6238). The secret is Fernet-encrypted with a key derived
+    # from JWT_SECRET; it only counts once totp_enabled is set. totp_last_step is the last
+    # accepted 30 s time step, so a code cannot be used twice.
+    totp_secret_enc = Column(Text, nullable=True)
+    totp_enabled = Column(Boolean, nullable=False, default=False, server_default="0")
+    totp_last_step = Column(Integer, nullable=False, default=0, server_default="0")
 
     passkeys = relationship("PasskeyCredential", back_populates="user", cascade="all, delete-orphan")
+
+class RecoveryCode(Base):
+    """One single-use TOTP recovery code. Only an HMAC of the code is stored."""
+    __tablename__ = "recovery_codes"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid_str)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    code_hash = Column(String(64), nullable=False)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
 
 class PasskeyCredential(Base):
     __tablename__ = "passkey_credentials"

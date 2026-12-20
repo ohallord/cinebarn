@@ -37,7 +37,7 @@ window.loadTranscodeView = async function() {
             transcodeGet('/api/v1/transcode/jobs?limit=25'),
         ]);
         el.innerHTML = `
-            ${renderTranscodeSteps(backfill, status)}
+            ${renderTranscodeSteps(backfill, status, report)}
             <div id="transcode-savings-card">${renderTranscodeSavings(status)}</div>
             <div id="transcode-queue-card">${renderTranscodeQueue(status, jobs)}</div>
             ${renderTranscodeReport(report)}
@@ -106,20 +106,24 @@ function transcodeTable(headers, rows) {
     </table></div>`;
 }
 
-function renderTranscodeSteps(backfill, status) {
-    const probed = backfill.coverage.pending_items === 0;
-    const mode = status.control.mode;
-    const steps = [
+// Step state comes from data: an empty library has probed nothing and has no dry-run to show.
+function transcodeStepStates(backfill, status, report) {
+    const coverage = (backfill && backfill.coverage) || {};
+    const probed = (coverage.total_items || 0) > 0 && coverage.pending_items === 0;
+    const dryRun = probed && !!(report && report.totals && report.totals.items > 0);
+    const mode = status && status.control ? status.control.mode : 'off';
+    return [
         { label: '1. Probe library', done: probed },
-        { label: '2. Dry-run report', done: probed },
+        { label: '2. Dry-run report', done: dryRun },
         { label: '3. Pilot', done: mode === 'pilot' || mode === 'full' },
         { label: '4. Full migration', done: mode === 'full' },
     ];
+}
+
+function renderTranscodeSteps(backfill, status, report) {
+    const steps = transcodeStepStates(backfill, status, report);
     return `<div class="section-card mb-3" style="padding: 0.75rem 1.25rem; display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.85rem;">
-        ${steps.map(s => `<span style="padding: 4px 12px; border-radius: 999px; font-weight: 600; ${
-            s.done ? 'background: var(--accent-color); color: #fff;'
-                   : `background: rgba(255,255,255,0.06); color: var(--text-secondary);${s.disabled ? ' opacity: 0.6;' : ''}`
-        }">${s.done ? '✓ ' : ''}${s.label}</span>`).join('')}
+        ${steps.map(s => `<span class="step-pill${s.done ? ' active' : ''}">${s.done ? '✓ ' : ''}${s.label}</span>`).join('')}
     </div>`;
 }
 
@@ -140,7 +144,7 @@ function renderTranscodeReport(report) {
             <div><div class="muted" style="font-size: 0.8rem;">Estimated encode time</div><div style="font-size: 1.4rem; font-weight: 700;">${(t.estimated_encode_hours / 24).toFixed(1)} days</div></div>
         </div>
         <p class="muted" style="font-size: 0.8rem;">Estimates are heuristic until real encodes calibrate them. Generated ${escapeHtml(new Date(report.generated_at + 'Z').toLocaleString())}.
-            <a href="#" id="transcode-refresh-report" class="touch-44">Refresh</a></p>
+            <a href="#" id="transcode-refresh-report" class="touch-44 link-action">Refresh</a></p>
         <h4>Will convert</h4>
         ${transcodeTable(['Type', 'Resolution', 'Codec', 'Files', 'Size', 'Est. saved'], buckets)}
         <h4 class="mt-3">Skipped</h4>
@@ -209,11 +213,11 @@ function renderTranscodeQueue(status, jobs) {
         <div style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.75rem;">
             <button class="btn ${c.run_state === 'running' ? 'btn-secondary' : 'btn-primary'} btn-sm" id="transcode-toggle-run">${c.run_state === 'running' ? '⏸ Pause' : '▶ Start'}</button>
             <label style="font-size: 0.85rem;">Mode
-                <select id="transcode-mode" class="search-input" style="width: auto;">
+                <select id="transcode-mode" aria-label="Migration mode" class="search-input" style="width: auto;">
                     ${['off', 'pilot', 'full'].map(m => `<option value="${m}" ${c.mode === m ? 'selected' : ''}>${m === 'off' ? 'Off' : m === 'pilot' ? 'Pilot only' : 'Full library'}</option>`).join('')}
                 </select></label>
             <label style="font-size: 0.85rem;">Yield GPU
-                <select id="transcode-pause-on" class="search-input" style="width: auto;">
+                <select id="transcode-pause-on" aria-label="Yield GPU when" class="search-input" style="width: auto;">
                     ${[['transcode_only', 'when Plex/Jellyfin/Emby transcode'], ['any_stream', 'whenever anything plays'], ['never', 'never']]
                         .map(([v, l]) => `<option value="${v}" ${c.pause_on === v ? 'selected' : ''}>${l}</option>`).join('')}
                 </select></label>
@@ -228,7 +232,7 @@ function renderTranscodeQueue(status, jobs) {
 
 function renderTranscodeCandidates(candidates) {
     const rows = candidates.items.map(i => [
-        `<input type="checkbox" data-pilot-id="${escapeHtml(i.id)}">`,
+        `<input type="checkbox" aria-label="Select ${escapeHtml(i.title)} for pilot" data-pilot-id="${escapeHtml(i.id)}">`,
         `<span title="${escapeHtml(i.path)}">${escapeHtml(i.title)}${i.season != null ? ` S${String(i.season).padStart(2, '0')}E${String(i.episode).padStart(2, '0')}` : ''}</span>`,
         escapeHtml(i.video_codec), `${formatGB(i.size_bytes)} GB`, `${formatGB(i.estimated_savings_bytes)} GB`,
         `CQ ${i.plan.cq}${i.plan.scale_width ? ' · →1080p' : ''}`,
@@ -256,16 +260,16 @@ function renderTranscodeBackfill(backfill) {
 
 function renderTranscodeControl(control) {
     const codecs = TRANSCODE_CODEC_CHOICES.map(c => `
-        <label style="margin-right: 1rem; font-size: 0.85rem;"><input type="checkbox" data-codec="${c}" ${control.source_codecs.includes(c) ? 'checked' : ''}> ${c}</label>`).join('');
+        <label style="margin-right: 1rem; font-size: 0.85rem;"><input type="checkbox" aria-label="Source codec ${c}" data-codec="${c}" ${control.source_codecs.includes(c) ? 'checked' : ''}> ${c}</label>`).join('');
     return transcodeCard('What to convert', `
         <div style="margin-bottom: 0.75rem;"><div class="muted" style="font-size: 0.8rem; margin-bottom: 0.25rem;">Source codecs</div>${codecs}</div>
         <div class="muted" style="font-size: 0.8rem;">Excluded folders (one absolute path per line)</div>
         <textarea id="transcode-excluded" rows="3" class="search-input" style="width: 100%; font-family: monospace;">${escapeHtml(control.excluded_prefixes.join('\n'))}</textarea>
         <p class="muted" style="font-size: 0.75rem;">Always excluded (watcher download/Syncthing folders): ${escapeHtml(control.always_excluded_prefixes.join(', ') || 'none')}</p>
         <div class="muted" style="font-size: 0.8rem; margin-top: 0.5rem;">Email alerts to (comma-separated; blank = all admins)</div>
-        <input id="transcode-notify-emails" class="search-input" style="width: 100%;" value="${escapeHtml((control.notify_emails || []).join(', '))}">
+        <input id="transcode-notify-emails" aria-label="Email alerts to" class="search-input" style="width: 100%;" value="${escapeHtml((control.notify_emails || []).join(', '))}">
         <label style="font-size: 0.85rem; display: block; margin: 0.5rem 0;">Alert after
-            <input type="number" min="1" max="50" id="transcode-streak" class="search-input" style="width: 60px;" value="${control.failure_streak_threshold || 3}">
+            <input type="number" min="1" max="50" id="transcode-streak" aria-label="Alert after failures in a row" class="search-input" style="width: 60px;" value="${control.failure_streak_threshold || 3}">
             failures in a row (plus a daily summary, and an alert if the worker stops responding)</label>
         <button class="btn btn-primary btn-sm" id="transcode-save-control">Save</button>
     `);
@@ -276,8 +280,8 @@ function renderTranscodeSettings(type, settings) {
         const value = settings[key];
         const id = `transcode-${type}-${key}`;
         const input = typeof value === 'boolean'
-            ? `<input type="checkbox" id="${id}" data-setting="${key}" ${value ? 'checked' : ''}>`
-            : `<input type="${typeof value === 'number' ? 'number' : 'text'}" min="0" id="${id}" data-setting="${key}" value="${escapeHtml(String(value))}" class="search-input" style="width: 90px;">`;
+            ? `<input type="checkbox" id="${id}" aria-label="${TRANSCODE_SETTING_LABELS[key]}" data-setting="${key}" ${value ? 'checked' : ''}>`
+            : `<input type="${typeof value === 'number' ? 'number' : 'text'}" min="0" id="${id}" aria-label="${TRANSCODE_SETTING_LABELS[key]}" data-setting="${key}" value="${escapeHtml(String(value))}" class="search-input" style="width: 90px;">`;
         return `<label style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-size: 0.85rem; padding: 3px 0;">
             <span>${TRANSCODE_SETTING_LABELS[key]}</span>${input}</label>`;
     }).join('');

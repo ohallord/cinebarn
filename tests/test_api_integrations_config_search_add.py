@@ -315,6 +315,37 @@ class TestSearchMediaLocalAndRemote(_BaseIntegrationsTest):
         item.episode = None
         return item
 
+    def _search_as(self, role):
+        from media_manager.web.api.auth import get_current_active_user
+        user = {"username": role, "role": role}
+        app.dependency_overrides[get_current_active_user] = lambda: user
+        item = self._item()
+        fake_db, session = _make_routing_db(configs_by_service={"radarr": None}, media_items=[item])
+        seen = []
+        orig = session.execute
+
+        async def spy(statement, *a, **k):
+            seen.append(str(statement.compile(compile_kwargs={"literal_binds": True})))
+            return await orig(statement, *a, **k)
+
+        session.execute = spy
+        app.dependency_overrides[get_async_db] = fake_db
+        response = self.client.get("/api/v1/integrations/search", params={"term": "/media/Movies"})
+        self.assertEqual(response.status_code, 200)
+        media_sql = next(q for q in seen if "FROM media_items" in q)
+        return response, media_sql
+
+    def test_search_non_admin_does_not_match_or_return_path(self):
+        response, sql = self._search_as("user")
+        self.assertNotIn("media_items.path", sql.split("WHERE", 1)[1])
+        self.assertNotIn("path", response.text.replace("root_folder_path", ""))
+        self.assertNotIn(".mkv", response.text)
+
+    def test_search_admin_matches_and_returns_path(self):
+        response, sql = self._search_as("admin")
+        self.assertIn("media_items.path", sql.split("WHERE", 1)[1])
+        self.assertIn('"path"', response.text)
+
     def test_search_too_short_term_rejected(self):
         fake_db, _ = _make_routing_db()
         app.dependency_overrides[get_async_db] = fake_db

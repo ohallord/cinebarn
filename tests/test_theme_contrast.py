@@ -99,5 +99,119 @@ class TestThemeContrast(unittest.TestCase):
             self.assertEqual(len(set(fills)), len(fills), name)
 
 
+def _css():
+    with open(CSS, encoding="utf-8") as f:
+        return f.read()
+
+
+def rule_prop(selector, prop):
+    """Value of `prop` in the last rule for exactly `selector` that sets it."""
+    found = None
+    for m in re.finditer(r"(?:^|[\s,}])" + re.escape(selector) + r"\s*\{([^}]*)\}", _css()):
+        v = re.search(r"(?<![\w-])" + re.escape(prop) + r":\s*([^;]+);", m.group(1))
+        if v:
+            found = v.group(1).strip()
+    return found
+
+
+def resolve(value, theme):
+    if value is None:
+        return None
+    m = re.fullmatch(r"var\((--[\w-]+)\)", value)
+    return theme[m.group(1)] if m else value
+
+
+# (selector, text property, fill token or None for the page backgrounds)
+ACCENT_FILLED = (".shelf-subnav .nav-item.active", ".theme-btn.active", ".theme-btn-pill.active",
+                 ".inv-pill.active", ".step-pill.active")
+TEXT_ON_PAGE = (".btn-danger-quiet", ".src-tag-plex", ".src-tag-emby", ".src-tag-jellyfin",
+                ".log-lvl-error", ".log-lvl-warning", ".log-lvl-info", ".link-action",
+                ".step-pill")
+FILLED_BADGES = ((".free-badge-ok", "--status-available"), (".free-badge-low", "--status-pending"),
+                 (".free-badge-crit", "--status-declined"))
+
+
+class TestTouchContrastPairs(unittest.TestCase):
+    def test_active_pills_use_on_accent(self):
+        for sel in ACCENT_FILLED:
+            self.assertEqual(rule_prop(sel, "color"), "var(--on-accent)", sel)
+            for name, t in themes().items():
+                r = ratio(t["--on-accent"], t["--accent-color"])
+                self.assertGreaterEqual(r, 4.5, f"{name}: {sel} = {r:.2f}")
+
+    def test_danger_button_pair(self):
+        self.assertEqual(rule_prop(".btn-danger", "background-color"), "var(--danger-bg)")
+        self.assertEqual(rule_prop(".btn-danger", "color"), "var(--danger-on)")
+        for name, t in themes().items():
+            r = ratio(t["--danger-on"], t["--danger-bg"])
+            self.assertGreaterEqual(r, 4.5, f"{name}: btn-danger = {r:.2f}")
+
+    def test_text_pairs_on_page_backgrounds(self):
+        for sel in TEXT_ON_PAGE:
+            raw = rule_prop(sel, "color")
+            self.assertIsNotNone(raw, f"{sel} has no colour rule")
+            for name, t in themes().items():
+                fg = resolve(raw, t)
+                for bg in ("--bg-primary", "--bg-secondary"):
+                    r = ratio(fg, t[bg])
+                    self.assertGreaterEqual(r, 4.5, f"{name}: {sel} on {bg} = {r:.2f}")
+
+    def test_free_space_badges(self):
+        for sel, fill in FILLED_BADGES:
+            self.assertEqual(rule_prop(sel, "background-color"), f"var({fill})", sel)
+            for name, t in themes().items():
+                r = ratio(resolve(rule_prop(sel, "color"), t), t[fill])
+                self.assertGreaterEqual(r, 4.5, f"{name}: {sel} = {r:.2f}")
+
+    def test_no_hardcoded_accent_text_colour(self):
+        css = re.sub(r"/\*.*?\*/", "", _css(), flags=re.DOTALL)
+        bad = []
+        for m in re.finditer(r"([^{}]+)\{([^{}]*)\}", css):
+            sel, body = m.group(1).strip(), m.group(2)
+            if not re.search(r"background(?:-color)?:\s*var\(--accent-(?:color|light)\)", body):
+                continue
+            fg = re.search(r"(?<![\w-])color:\s*([^;]+);", body)
+            if fg and not fg.group(1).strip().startswith("var("):
+                bad.append(f"{sel}: {fg.group(1).strip()}")
+        self.assertEqual(bad, [])
+
+    def test_step_pill_checked_against_its_fill(self):
+        fill = resolve(rule_prop(".step-pill.active", "background"), themes()["dark"])
+        self.assertIsNotNone(fill)
+        self.assertEqual(rule_prop(".step-pill.active", "background"), "var(--accent-color)")
+        for name, t in themes().items():
+            r = ratio(resolve(rule_prop(".step-pill", "color"), t), t["--bg-secondary"])
+            self.assertGreaterEqual(r, 4.5, f"{name}: .step-pill = {r:.2f}")
+            r = ratio(t["--on-accent"], t["--accent-color"])
+            self.assertGreaterEqual(r, 4.5, f"{name}: .step-pill.active = {r:.2f}")
+
+
+def _media_block(header_part):
+    css = _css()
+    for m in re.finditer(r"@media[^{]*\{", css):
+        if header_part in m.group(0):
+            depth, i = 1, m.end()
+            while depth:
+                depth += {"{": 1, "}": -1}.get(css[i], 0)
+                i += 1
+            return css[m.end():i - 1]
+    raise AssertionError(header_part)
+
+
+class TestTouchTargets(unittest.TestCase):
+    SELECTORS = (".btn", ".btn-sm", ".shelf-subnav .nav-item", ".theme-btn-pill", ".theme-btn",
+                 ".help-toc a", ".setup-checklist li", ".poster-tile-title")
+
+    def test_touch_min_token(self):
+        self.assertRegex(_css(), r":root\s*\{[^}]*--touch-min:\s*44px;")
+
+    def test_phone_block_enforces_minimum(self):
+        block = _media_block("max-width: 700px), (pointer: coarse")
+        for sel in self.SELECTORS:
+            m = re.search(r"(?:^|[\s,}])" + re.escape(sel) + r"\s*(?:,[^{]*)?\{([^}]*)\}", block)
+            self.assertTrue(m, f"{sel} missing from the phone/touch block")
+            self.assertRegex(m.group(1), r"min-height:\s*var\(--touch-min\)", sel)
+
+
 if __name__ == "__main__":
     unittest.main()

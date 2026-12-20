@@ -215,7 +215,7 @@ function renderDashboard(queueData, historyData, syncthingData, syncthingHistory
     } else {
         columnsHtml += `
             <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 1.25rem; box-shadow: var(--card-shadow); text-align: center; display: flex; align-items: center; justify-content: center;">
-                <p class="muted" style="margin: 0;">SABnzbd not configured or unreachable.</p>
+                <p class="muted" style="margin: 0;">SABnzbd isn't connected.${window.isAdminUser && window.isAdminUser() ? ' <a href="#admin" onclick="openSetupItem(\'#admin\', \'sabnzbd\'); return false;">Connect it in Setup</a>.' : ''}</p>
             </div>
         `;
     }

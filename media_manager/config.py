@@ -77,7 +77,16 @@ _LEGACY_JWT_SECRET = "dev-secret-key-change-in-production"
 
 
 def _resolve_jwt_secret(env_value, secret_file):
+    """Just the key; see _resolve_jwt_secret_ex."""
+    return _resolve_jwt_secret_ex(env_value, secret_file)[0]
+
+
+def _resolve_jwt_secret_ex(env_value, secret_file):
     """
+    Returns (key, persistent). `persistent` is False only for the random in-memory
+    fallback, which changes on every restart; anything encrypted under it (TOTP secrets)
+    would be lost, so TOTP refuses to enrol while it is False.
+    
     Fail-safe JWT signing key. An explicit JWT_SECRET wins. Otherwise use a random
     key persisted (mode 0600) at secret_file so sessions survive restarts; if that
     file cannot be written, use an ephemeral random key (everyone is logged out on
@@ -85,13 +94,13 @@ def _resolve_jwt_secret(env_value, secret_file):
     """
     import secrets as _secrets
     if env_value and env_value != _LEGACY_JWT_SECRET:
-        return env_value
+        return env_value, True
     if secret_file:
         try:
             with open(secret_file, encoding="utf-8") as f:
                 existing = f.read().strip()
             if len(existing) >= 32:
-                return existing
+                return existing, True
         except OSError:
             pass
         generated = _secrets.token_urlsafe(48)
@@ -100,16 +109,16 @@ def _resolve_jwt_secret(env_value, secret_file):
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(generated)
             os.chmod(secret_file, 0o600)
-            return generated
+            return generated, True
         except OSError:
             pass
-    return _secrets.token_urlsafe(48)
+    return _secrets.token_urlsafe(48), False
 
 
 JWT_SECRET_FILE = os.getenv("JWT_SECRET_FILE") or (
     os.path.join(os.path.dirname(os.path.abspath(DB_PATH)), ".jwt_secret") if DB_PATH != ":memory:" else None
 )
-JWT_SECRET = _resolve_jwt_secret(os.getenv("JWT_SECRET"), JWT_SECRET_FILE)
+JWT_SECRET, JWT_SECRET_PERSISTENT = _resolve_jwt_secret_ex(os.getenv("JWT_SECRET"), JWT_SECRET_FILE)
 
 # Ownership & Permissions
 UID = int(os.getenv("UID", "1000"))

@@ -2,7 +2,7 @@ import asyncio
 import os
 import time
 import logging
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Literal
 from media_manager.features import require_feature
 from fastapi import APIRouter, Depends, Query, BackgroundTasks, HTTPException
 from sqlalchemy import select, or_, func
@@ -31,7 +31,7 @@ def get_tv_show_name(path: str) -> str:
         return parts[-2]
     return ""
 
-from media_manager.web.api.auth import get_current_active_user
+from media_manager.web.api.auth import admin_totp_blocked, get_admin_user, get_current_active_user
 
 async def _enrich_inventory_items(items_list: list, db: AsyncSession) -> None:
     """Attach posters/metadata when possible. Never fail the inventory listing itself."""
@@ -55,6 +55,28 @@ async def _enrich_inventory_items(items_list: list, db: AsyncSession) -> None:
     except Exception:
         logging.exception("Failed to enrich inventory items with playback stats")
 
+# Host and technical detail only admins may see (file path, mount, codecs, score).
+_ADMIN_ONLY_ITEM_FIELDS = ("path", "storage_volume", "video_codec", "audio_codec", "quality_score")
+
+
+def _is_admin(user) -> bool:
+    role = user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
+    return role == "admin"
+
+
+async def _sees_admin_data(db: AsyncSession, user) -> bool:
+    """Admin role AND not blocked by the authenticator policy (else treated as non-admin)."""
+    return _is_admin(user) and not await admin_totp_blocked(db, user)
+
+
+def _redact_for_non_admin(items_list: list, sees_admin: bool) -> None:
+    if sees_admin:
+        return
+    for item in items_list:
+        for field in _ADMIN_ONLY_ITEM_FIELDS:
+            item.pop(field, None)
+
+
 @router.get("/items")
 async def list_inventory_items(
     q: Optional[str] = Query(None, description="Search query matching title or path"),
@@ -72,16 +94,21 @@ async def list_inventory_items(
     Returns paginated media items with technical metadata, type filtering, letter index jumping, and TV show season ordering.
     """
     query = select(MediaItem)
+    sees_admin = await _sees_admin_data(db, user)
 
     if q:
         search_pattern = f"%{q.strip()}%"
-        query = query.where(
-            or_(
-                MediaItem.title.ilike(search_pattern),
-                MediaItem.path.ilike(search_pattern),
-                MediaItem.video_codec.ilike(search_pattern)
+        if sees_admin:
+            query = query.where(
+                or_(
+                    MediaItem.title.ilike(search_pattern),
+                    MediaItem.path.ilike(search_pattern),
+                    MediaItem.video_codec.ilike(search_pattern)
+                )
             )
-        )
+        else:
+            # Matching on path or codec would leak them through the result set.
+            query = query.where(MediaItem.title.ilike(search_pattern))
 
     if media_type:
         query = query.where(MediaItem.media_type == media_type.lower())
@@ -143,6 +170,7 @@ async def list_inventory_items(
                 for item in paginated_items
             ]
             await _enrich_inventory_items(items_list, db)
+            _redact_for_non_admin(items_list, sees_admin)
 
             return {
                 "total": total,
@@ -219,6 +247,7 @@ async def list_inventory_items(
         for item in items
     ]
     await _enrich_inventory_items(items_list, db)
+    _redact_for_non_admin(items_list, sees_admin)
 
     return {
         "total": total,
@@ -274,13 +303,30 @@ def clear_duplicates_cache():
     DUPLICATES_CACHE_TIMESTAMP = 0
     DUPLICATES_CACHE_DATA = None
 
+def _sorted_duplicate_data(data: dict, sort: str) -> dict:
+    """Copy of the cached payload with its groups ordered by `sort`.
+
+    The cache holds the groups newest-first (updated_at); ordering is applied per
+    request so every sort works from the same 24h cache.
+    """
+    groups = list(data["groups"])
+    if sort == "reclaimable":
+        groups.sort(key=lambda g: g["reclaimable_bytes"], reverse=True)
+    elif sort == "title":
+        groups.sort(key=lambda g: ((g["media_title"] or "").lower(), g["season_episode"] or ""))
+    return {**data, "groups": groups, "sort": sort}
+
+
 @router.get("/duplicates", dependencies=[Depends(require_feature("cleanup"))])
 async def list_duplicate_groups(
     force_refresh: bool = Query(False, description="Force recompute duplicates"),
+    sort: Literal["reclaimable", "updated", "title"] = Query(
+        "reclaimable", description="reclaimable (largest space recovered first), updated (newest first) or title"),
     db: AsyncSession = Depends(get_async_db),
-    user: get_current_active_user = Depends(get_current_active_user)
+    user: get_admin_user = Depends(get_admin_user)
 ):
     """
+    Admin only: the groups carry host file paths.
     Returns identified duplicate groups ranked by quality score with 24h caching.
     Automatically invalidates on file deletion or manual refresh.
     """
@@ -289,7 +335,7 @@ async def list_duplicate_groups(
 
     # 24-hour cache check (86,400s)
     if not force_refresh and DUPLICATES_CACHE_DATA is not None and (now - DUPLICATES_CACHE_TIMESTAMP) < 86400:
-        return {**DUPLICATES_CACHE_DATA, "cached": True, "cache_tier": "memory"}
+        return {**_sorted_duplicate_data(DUPLICATES_CACHE_DATA, sort), "cached": True, "cache_tier": "memory"}
 
     query = select(DuplicateGroup).order_by(DuplicateGroup.updated_at.desc())
     result = await db.execute(query)
@@ -332,6 +378,7 @@ async def list_duplicate_groups(
             "media_title": g.media_title,
             "season_episode": g.season_episode,
             "total_count": len(candidates),
+            "reclaimable_bytes": sum(c.size_bytes or 0 for c in worse_candidates),
             "best_item": {
                 "id": best_item.id,
                 "path": best_item.path,
@@ -392,7 +439,7 @@ async def list_duplicate_groups(
 
     DUPLICATES_CACHE_DATA = data
     DUPLICATES_CACHE_TIMESTAMP = now
-    return data
+    return _sorted_duplicate_data(data, sort)
 
 from media_manager.web.api.auth import get_admin_user
 
