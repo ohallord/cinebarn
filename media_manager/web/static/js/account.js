@@ -127,9 +127,93 @@
         try {
             var p = await api('/api/v1/admin/users/auth-policy');
             $('account-require-totp').checked = !!p.require_totp_for_admins;
+            $('account-plex-enabled').checked = !!p.plex_signin_enabled;
+            $('account-plex-mode').value = p.plex_signin_mode === 'auto_create' ? 'auto_create' : 'link_only';
+            $('account-require-totp-external').checked = !!p.require_totp_for_external;
             box.hidden = false;
         } catch (err) {
             box.hidden = true;
+        }
+    }
+
+    async function refreshPlex() {
+        var u = window.currentUser;
+        var box = $('account-plex');
+        if (!box || !u) return;
+        var linked = u.auth_provider === 'plex';
+        var available = false;
+        try { available = (await api('/api/v1/auth/providers')).plex === true; } catch (err) { available = false; }
+        box.hidden = !(available || linked);
+        $('account-plex-state').textContent = linked
+            ? 'Your Plex account is linked. You can sign in with the Plex button.'
+            : 'Link your Plex account to sign in with it, without a password or emailed code.';
+        show('account-plex-link', available && !linked);
+        show('account-plex-unlink-open', linked && $('account-plex-unlink').hidden);
+        if (linked && u.has_password === false) {
+            show('account-plex-unlink-open', false);
+            $('account-plex-state').textContent += ' This account has no password, so it cannot be unlinked here.';
+        }
+    }
+
+    var plexTimer = null;
+    async function pollPlexLink(pinId, popup, deadline) {
+        if (Date.now() > deadline) { $('account-plex-link').disabled = false; showToast('The Plex link timed out.'); return; }
+        try {
+            var r = await api('/api/v1/auth/plex/pin/' + encodeURIComponent(pinId));
+            if (r.status === 'pending') {
+                plexTimer = setTimeout(function () { pollPlexLink(pinId, popup, deadline); }, 2000);
+                return;
+            }
+            if (popup && !popup.closed) popup.close();
+            window.currentUser.auth_provider = 'plex';
+            $('account-plex-link').disabled = false;
+            showToast('Plex account linked.');
+            refreshPlex();
+        } catch (err) {
+            if (popup && !popup.closed) popup.close();
+            $('account-plex-link').disabled = false;
+            showToast(err.message);
+        }
+    }
+
+    async function startPlexLink() {
+        var popup = window.open('', '_blank');
+        if (popup) popup.opener = null;
+        $('account-plex-link').disabled = true;
+        try {
+            var d = await api('/api/v1/auth/plex/pin', 'POST', { purpose: 'link' });
+            if (!popup) { $('account-plex-link').disabled = false; showToast('Allow pop-ups for this site to link Plex.'); return; }
+            popup.location = d.auth_url;
+            pollPlexLink(d.pin_id, popup, Date.now() + (d.expires_in || 900) * 1000);
+        } catch (err) {
+            if (popup) popup.close();
+            $('account-plex-link').disabled = false;
+            showToast(err.message);
+        }
+    }
+
+    async function unlinkPlex(e) {
+        e.preventDefault();
+        try {
+            await api('/api/v1/auth/plex/link', 'DELETE', { password: $('account-plex-unlink-password').value });
+            window.currentUser.auth_provider = null;
+            $('account-plex-unlink').reset();
+            show('account-plex-unlink', false);
+            showToast('Plex account unlinked.');
+            refreshPlex();
+        } catch (err) {
+            showToast(err.message);
+        }
+    }
+
+    async function savePolicy(patch, box, okMsg) {
+        try {
+            await api('/api/v1/admin/users/auth-policy', 'PUT', patch);
+            showToast(okMsg);
+        } catch (err) {
+            if (box.type === 'checkbox') box.checked = !box.checked;
+            showToast(err.message);
+            loadPolicy();
         }
     }
 
@@ -158,6 +242,28 @@
         });
         $('account-recovery-form').addEventListener('submit', regenerate);
         $('account-recovery-cancel').addEventListener('click', function () { resetForms(); refreshSecurity(); });
+        $('account-plex-link').addEventListener('click', startPlexLink);
+        $('account-plex-unlink').addEventListener('submit', unlinkPlex);
+        $('account-plex-unlink-open').addEventListener('click', function () {
+            show('account-plex-unlink', true);
+            show('account-plex-unlink-open', false);
+            $('account-plex-unlink-password').focus();
+        });
+        $('account-plex-unlink-cancel').addEventListener('click', function () {
+            $('account-plex-unlink').reset();
+            show('account-plex-unlink', false);
+            refreshPlex();
+        });
+        $('account-plex-enabled').addEventListener('change', function () {
+            savePolicy({ plex_signin_enabled: this.checked }, this, this.checked ? 'Plex sign-in is on.' : 'Plex sign-in is off.');
+        });
+        $('account-plex-mode').addEventListener('change', function () {
+            savePolicy({ plex_signin_mode: this.value }, this, 'Saved.');
+        });
+        $('account-require-totp-external').addEventListener('change', function () {
+            savePolicy({ require_totp_for_external: this.checked }, this,
+                this.checked ? 'Plex sign-in now asks for the authenticator app.' : 'Plex sign-in no longer asks for it.');
+        });
         $('account-require-totp').addEventListener('change', async function () {
             var box = this;
             try {
@@ -190,6 +296,7 @@
         if (user) {
             bindSecurity();
             refreshSecurity();
+            refreshPlex();
             loadPolicy();
         }
     };

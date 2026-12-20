@@ -185,6 +185,8 @@ _USERS_COLUMNS = [
     ("totp_secret_enc", "TEXT"),
     ("totp_enabled", "BOOLEAN NOT NULL DEFAULT 0"),
     ("totp_last_step", "INTEGER NOT NULL DEFAULT 0"),
+    ("auth_provider", "VARCHAR(32)"),
+    ("external_id", "VARCHAR(128)"),
 ]
 
 # Every pod runs the schema init at startup (and the CLI runs it per command). On Postgres
@@ -257,6 +259,13 @@ def _apply_schema(conn) -> None:
         if table not in columns:
             columns[table] = {c["name"] for c in inspector.get_columns(table)}
         _add_column_if_missing(conn, table, col, col_type, columns[table])
+    # create_all adds this index for new databases; older ones get it here (after the columns exist).
+    try:
+        with conn.begin_nested():
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_users_provider_external "
+                              "ON users (auth_provider, external_id)"))
+    except Exception as e:
+        logger.warning(f"Could not create uq_users_provider_external: {e}")
 
 
 def _apply_backfills(conn) -> None:

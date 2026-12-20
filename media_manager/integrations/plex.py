@@ -42,6 +42,16 @@ class PlexClient(BaseHTTPClient):
             label="Plex connection status failed",
         )
 
+    async def get_machine_identifier(self) -> Optional[str]:
+        """This server's machineIdentifier, used to check a Plex account can reach it."""
+        body = await self._get_json(
+            f"{self.api_url}/identity", timeout=5.0, headers=self._headers(),
+            default={}, label="Plex identity error",
+        )
+        container = body.get("MediaContainer") if isinstance(body, dict) else None
+        mid = container.get("machineIdentifier") if isinstance(container, dict) else None
+        return mid if isinstance(mid, str) and mid else None
+
     async def get_sections(self) -> List[Dict[str, Any]]:
         body = await self._get_json(
             f"{self.api_url}/library/sections", timeout=10.0, headers=self._headers(),

@@ -446,6 +446,67 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Sign in with Plex: the button only shows when an admin turned it on and Plex is set up.
+    const plexBtn = document.getElementById('plex-login-btn');
+    let plexTimer = null;
+    function stopPlexPolling() {
+        if (plexTimer) { clearTimeout(plexTimer); plexTimer = null; }
+        if (plexBtn) { plexBtn.disabled = false; plexBtn.textContent = 'Sign in with Plex'; }
+    }
+    async function pollPlex(pinId, popup, deadline) {
+        if (Date.now() > deadline) { stopPlexPolling(); showToast('The Plex sign-in timed out. Try again.'); return; }
+        try {
+            const res = await fetch('/api/v1/auth/plex/pin/' + encodeURIComponent(pinId));
+            const data = await parseApiJson(res);
+            if (!res.ok) throw new Error((data && data.detail) || 'Plex sign-in failed');
+            if (data.status === 'pending') {
+                plexTimer = setTimeout(() => pollPlex(pinId, popup, deadline), 2000);
+                return;
+            }
+            stopPlexPolling();
+            if (popup && !popup.closed) popup.close();
+            if (data.status === 'requires_2fa') {
+                showSecondStep(data);
+            } else if (data.user) {
+                await finishLogin(data.user, !!data.totp_enrol_required);
+            } else {
+                throw new Error('Plex sign-in succeeded but user details are missing.');
+            }
+        } catch (err) {
+            stopPlexPolling();
+            if (popup && !popup.closed) popup.close();
+            showToast(err.message);
+        }
+    }
+    if (plexBtn) {
+        fetch('/api/v1/auth/providers').then(parseApiJson).then(p => {
+            plexBtn.hidden = !(p && p.plex === true);
+        }).catch(() => { plexBtn.hidden = true; });
+        plexBtn.addEventListener('click', async () => {
+            // Open the window inside the click so pop-up blockers allow it, then point it at plex.tv.
+            const popup = window.open('', '_blank');
+            if (popup) popup.opener = null;
+            plexBtn.disabled = true;
+            plexBtn.textContent = 'Waiting for Plex...';
+            try {
+                const res = await fetch('/api/v1/auth/plex/pin', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ purpose: 'login' })
+                });
+                const data = await parseApiJson(res);
+                if (!res.ok) throw new Error((data && data.detail) || 'Plex sign-in failed');
+                if (!popup) { showToast('Allow pop-ups for this site to sign in with Plex.'); stopPlexPolling(); return; }
+                popup.location = data.auth_url;
+                pollPlex(data.pin_id, popup, Date.now() + (data.expires_in || 900) * 1000);
+            } catch (err) {
+                if (popup) popup.close();
+                stopPlexPolling();
+                showToast(err.message);
+            }
+        });
+    }
+
     const forgotLink = document.getElementById('forgot-password-link');
     if (forgotLink) {
         forgotLink.addEventListener('click', (e) => {

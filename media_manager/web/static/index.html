@@ -508,10 +508,33 @@
                                 <ul class="account-recovery-codes" id="account-recovery-codes"></ul>
                             </div>
                         </div>
+                        <div id="account-plex" hidden>
+                            <h4>Plex sign-in</h4>
+                            <p class="muted" id="account-plex-state"></p>
+                            <button type="button" class="btn btn-secondary" id="account-plex-link" hidden>Link my Plex account</button>
+                            <form id="account-plex-unlink" hidden>
+                                <label for="account-plex-unlink-password" class="auth-label">Password</label>
+                                <input type="password" id="account-plex-unlink-password" class="search-input" autocomplete="current-password" required>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary">Unlink Plex</button>
+                                    <button type="button" class="btn btn-secondary" id="account-plex-unlink-cancel">Cancel</button>
+                                </div>
+                            </form>
+                            <button type="button" class="btn btn-secondary" id="account-plex-unlink-open" hidden>Unlink Plex account</button>
+                        </div>
                         <div id="account-totp-policy" hidden>
                             <h4>Admin policy</h4>
                             <label><input type="checkbox" id="account-require-totp"> Require an authenticator app for admin accounts</label>
                             <p class="muted">Off by default. Turn it on after you have set up your own.</p>
+                            <h4>Plex sign-in</h4>
+                            <label><input type="checkbox" id="account-plex-enabled"> Let people sign in with Plex</label>
+                            <label class="auth-label" for="account-plex-mode">When a Plex account is not linked yet</label>
+                            <select id="account-plex-mode" class="search-input">
+                                <option value="link_only">Refuse (people link their own account after signing in with a password)</option>
+                                <option value="auto_create">Create a requester account</option>
+                            </select>
+                            <label><input type="checkbox" id="account-require-totp-external"> Ask for the authenticator app after a Plex sign-in too</label>
+                            <p class="muted">Needs the Plex integration set up. People without an authenticator app cannot use Plex sign-in while the last option is on.</p>
                         </div>
                     </div>
                 </div>
@@ -734,6 +757,7 @@
                 <div class="form-actions" style="display: flex; gap: 0.5rem; flex-direction: column;">
                     <button type="submit" class="btn btn-primary">Login with Password</button>
                     <button type="button" id="passkey-login-btn" class="btn btn-secondary">🔑 Sign in with Passkey</button>
+                    <button type="button" id="plex-login-btn" class="btn btn-secondary" hidden>Sign in with Plex</button>
                 </div>
             </form>
             <form id="login-2fa-step" hidden>
@@ -756,9 +780,9 @@
 
     <script src="/static/js/utils.js?v=touch1"></script>
     <script src="/static/js/theme.js?v=10.4"></script>
-    <script src="/static/js/auth.js?v=totp1"></script>
+    <script src="/static/js/auth.js?v=plex1"></script>
     <script src="/static/js/more.js?v=nav1"></script>
-    <script src="/static/js/account.js?v=totp1"></script>
+    <script src="/static/js/account.js?v=plex1"></script>
     <script src="/static/js/inventory.js?v=touch1"></script>
     <script src="/static/js/duplicates.js?v=touch1"></script>
     <script src="/static/js/cleanup_wizard.js?v=touch1"></script>

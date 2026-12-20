@@ -61,6 +61,12 @@
  },
  {
   "methods": [
+   "DELETE"
+  ],
+  "path": "/api/v1/admin/users/{user_id}/plex-link"
+ },
+ {
+  "methods": [
    "PUT"
   ],
   "path": "/api/v1/admin/users/{user_id}/role"
@@ -112,6 +118,30 @@
    "PUT"
   ],
   "path": "/api/v1/auth/me/notifications"
+ },
+ {
+  "methods": [
+   "DELETE"
+  ],
+  "path": "/api/v1/auth/plex/link"
+ },
+ {
+  "methods": [
+   "POST"
+  ],
+  "path": "/api/v1/auth/plex/pin"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/auth/plex/pin/{pin_id}"
+ },
+ {
+  "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/auth/providers"
  },
  {
   "methods": [
