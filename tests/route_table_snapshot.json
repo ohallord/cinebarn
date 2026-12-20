@@ -14,6 +14,12 @@
  },
  {
   "methods": [
+   "GET"
+  ],
+  "path": "/api/v1/admin/setup-status"
+ },
+ {
+  "methods": [
    "GET",
    "POST"
   ],

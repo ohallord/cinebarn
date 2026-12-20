@@ -9,6 +9,7 @@ from media_manager import features
 from media_manager.database import get_async_db
 from media_manager.models import User
 from media_manager.web.api.auth import get_admin_user, get_current_active_user
+from media_manager.web.api.setup_status import integration_connected
 
 router = APIRouter(tags=["features"])
 
@@ -22,6 +23,7 @@ async def _payload(db: AsyncSession) -> dict:
         "features": await features.effective(db),
         "forced_off": features.forced_off(),
         "catalog": features.KEYS,
+        "tmdb_configured": await integration_connected(db, "tmdb"),
     }
 
 

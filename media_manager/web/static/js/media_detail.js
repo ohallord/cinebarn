@@ -98,7 +98,7 @@ function mediaDetailActionHtml(data) {
 
 function mediaDetailPlaybackHtml(data) {
     const pb = data.playback;
-    if (!pb || typeof renderPlaybackBadge !== 'function') return '';
+    if (!pb || typeof renderPlaybackBadge !== 'function' || !window.featureEnabled('playback')) return '';
     if (data.type === 'tv') {
         if (!pb.episode_count) return '';
         const label = `Total Plays across ${pb.episode_count} episode${pb.episode_count === 1 ? '' : 's'}`;
@@ -119,7 +119,7 @@ function mediaDetailPosterRow(headingHtml, items, type) {
                 ${items.map(r => `
                     <div onclick="window.showMediaDetailModal({tmdb_id: ${Number(r.tmdb_id)}, type: '${safeType}'})" style="cursor: pointer; flex-shrink: 0; width: 90px;${r.is_current ? ' opacity: 0.6;' : ''}" title="${escapeHtml(r.title)}${r.year ? ` (${escapeHtml(r.year)})` : ''}">
                         ${r.poster_url
-                            ? `<img src="${escapeHtml(r.poster_url)}" loading="lazy" decoding="async" style="width: 90px; height: 135px; object-fit: cover; border-radius: var(--radius-md); box-shadow: 0 2px 6px rgba(0,0,0,0.4);" onerror="this.style.display='none'">`
+                            ? `<img src="${escapeHtml(r.poster_url)}" alt="" loading="lazy" decoding="async" style="width: 90px; height: 135px; object-fit: cover; border-radius: var(--radius-md); box-shadow: 0 2px 6px rgba(0,0,0,0.4);" onerror="this.style.display='none'">`
                             : `<div style="width: 90px; height: 135px; border-radius: var(--radius-md); background: var(--bg-primary); display: flex; align-items: center; justify-content: center; font-size: 1.5rem;">🎬</div>`}
                         <div style="font-size: 0.7rem; margin-top: 4px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(r.title)}</div>
                         ${r.is_current ? '<div style="font-size: 0.62rem; color: var(--text-secondary);">This title</div>' : ''}
@@ -148,7 +148,7 @@ function renderMediaDetailBody(data) {
     body.innerHTML = `
         ${data.backdrop_url ? `<div style="margin: -1.5rem -1.5rem 1rem -1.5rem; height: 220px; background-image: linear-gradient(to top, var(--bg-secondary), transparent), url('${data.backdrop_url}'); background-size: cover; background-position: center;"></div>` : ''}
         <div style="display: flex; gap: 1.25rem; flex-wrap: wrap;">
-            <img src="${data.poster_url}" loading="lazy" decoding="async" class="media-detail-poster" style="width: 130px; height: 195px; object-fit: cover; border-radius: var(--radius-md); flex-shrink: 0; box-shadow: 0 4px 10px rgba(0,0,0,0.4);" onerror="this.style.display='none'">
+            <img src="${data.poster_url}" alt="${escapeHtml(data.title)}" loading="lazy" decoding="async" class="media-detail-poster" style="width: 130px; height: 195px; object-fit: cover; border-radius: var(--radius-md); flex-shrink: 0; box-shadow: 0 4px 10px rgba(0,0,0,0.4);" onerror="this.style.display='none'">
             <div style="flex: 1; min-width: 0;">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
                     <h3 style="margin: 0;">${escapeHtml(data.title)}</h3>
@@ -171,7 +171,7 @@ function renderMediaDetailBody(data) {
                             const se = (f.season != null || f.episode != null) ? ` S${String(f.season || 0).padStart(2,'0')}E${String(f.episode || 0).padStart(2,'0')}` : '';
                             const playInfo = f.play_count ? ` · ▶ ${f.play_count} play${f.play_count === 1 ? '' : 's'}` : '';
                             const delBtn = (f.id != null && typeof window.deleteSingleDuplicateItem === 'function')
-                                ? ` <button type="button" class="btn btn-secondary media-detail-delete-file" style="font-size: 0.72rem; padding: 2px 8px; min-height: 32px; color: #f87171; border-color: rgba(239,68,68,0.25);" data-id="${escapeHtml(f.id)}" data-path="${escapeHtml(f.path || '')}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">🗑️ Delete File</button>`
+                                ? ` <button type="button" class="btn btn-secondary btn-sm btn-danger-quiet media-detail-delete-file"  data-id="${escapeHtml(f.id)}" data-path="${escapeHtml(f.path || '')}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">🗑️ Delete File</button>`
                                 : '';
                             return `<div>${escapeHtml(f.resolution || '')}${se} · ${f.quality_score} pts · ${typeof formatGB === 'function' ? formatGB(f.size_bytes) + ' GB' : ''}${playInfo}${delBtn}</div>`;
                         }).join('')}

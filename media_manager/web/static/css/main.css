@@ -17,6 +17,13 @@
     --warning: #c4a574;
     --danger: #a65d4e;
     --on-accent: #1a1714;
+    --danger-bg: #b3261e;
+    --danger-on: #ffffff;
+    --touch-min: 44px;
+    /* Media-server tag text; each reaches 4.5:1 on both page backgrounds. */
+    --tag-plex: #e5a00d;
+    --tag-emby: #7bc96f;
+    --tag-jellyfin: #c996e0;
     /* Request and approval states. Fill colours; label text is --status-on. */
     --status-pending: #d9a441;
     --status-approved: #6fa8c9;
@@ -39,6 +46,9 @@
     --accent-hover: #5e4418;
     --accent-light: rgba(122, 90, 36, 0.14);
     --on-accent: #fffaf2;
+    --tag-plex: #7a5200;
+    --tag-emby: #2f6b2a;
+    --tag-jellyfin: #7a2f94;
     --badge-4k: #7a5a24;
     --status-pending: #7a5200;
     --status-approved: #1f5f86;
@@ -240,7 +250,7 @@ body::before {
 
 .theme-btn.active {
     background-color: var(--accent-color);
-    color: #1a1714;
+    color: var(--on-accent);
 }
 
 .user-profile {
@@ -405,7 +415,7 @@ body::before {
     background: none;
     border: none;
     color: var(--text-secondary);
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 700;
     padding: 2px 4px;
     cursor: pointer;
@@ -448,6 +458,41 @@ body::before {
     border: 1px solid var(--border-color);
 }
 
+:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+}
+
+.inventory-search-box:focus-within,
+.modern-search-field:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+}
+
+.skip-link {
+    position: absolute;
+    left: 8px;
+    top: -60px;
+    z-index: 10000;
+    padding: 0.5rem 1rem;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--accent-color);
+    border-radius: var(--radius-md, 6px);
+    text-decoration: none;
+}
+
+.skip-link:focus {
+    top: 8px;
+}
+
+#auth-action-btn {
+    background-color: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    cursor: pointer;
+}
+
 .btn-sm {
     padding: 0.4rem 0.8rem;
     font-size: 0.85rem;
@@ -455,12 +500,90 @@ body::before {
 }
 
 .btn-danger {
-    background-color: #ef4444;
-    color: #ffffff;
+    background-color: var(--danger-bg);
+    color: var(--danger-on);
 }
 
 .btn-danger:hover {
-    background-color: #dc2626;
+    background-color: #8f1d17;
+}
+
+/* Quiet destructive action: outline in the declined status colour. */
+.btn-danger-quiet {
+    color: var(--status-declined);
+    border-color: var(--status-declined);
+    background: transparent;
+}
+
+.btn-danger-quiet:hover {
+    background: var(--accent-light);
+}
+
+/* Sticky Save/Cancel row for long modals (user editor). */
+.modal-footer-sticky {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+    margin: 1.5rem -2rem -2rem;
+    padding: 0.85rem 2rem;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border-color);
+}
+.edit-user-card { max-height: calc(100vh - 2rem); overflow-y: auto; padding: 2rem; }
+.admin-users-search { width: 100%; max-width: 420px; margin: 0.75rem 0 0.25rem; }
+.dup-toolbar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.dup-action { min-height: 36px; }
+
+/* Media-server tags (Plex / Emby / Jellyfin) */
+.src-tag {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    padding: 0 4px;
+    margin-right: 3px;
+    white-space: nowrap;
+}
+.src-tag-plex { color: var(--tag-plex); }
+.src-tag-emby { color: var(--tag-emby); }
+.src-tag-jellyfin { color: var(--tag-jellyfin); }
+
+/* Free-space badges: status fill with the status label colour */
+.free-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 4px;
+    color: var(--status-on);
+}
+.free-badge-ok { background-color: var(--status-available); color: var(--status-on); }
+.free-badge-low { background-color: var(--status-pending); color: var(--status-on); }
+.free-badge-crit { background-color: var(--status-declined); color: var(--status-on); }
+
+/* Log level labels */
+.log-lvl-error { color: var(--status-declined); }
+.log-lvl-warning { color: var(--status-pending); }
+.log-lvl-info { color: var(--status-available); }
+
+/* Wizard step indicator */
+.step-pill {
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    background: var(--accent-light);
+}
+.step-pill.active { background: var(--accent-color); color: var(--on-accent); }
+
+/* Inline text action (a link that acts like a button) */
+.link-action {
+    color: var(--accent-color);
+    text-decoration: underline;
 }
 
 /* Media Cards */
@@ -851,7 +974,7 @@ body::before {
 }
 
 .search-pill-btn.active {
-    color: #1a1714;
+    color: var(--on-accent);
     background: var(--accent-color);
     box-shadow: none;
 }
@@ -890,7 +1013,6 @@ body::before {
     flex: 1;
     background: transparent;
     border: none;
-    outline: none;
     color: var(--text-primary);
     font-size: 1.05rem;
     font-family: inherit;
@@ -907,7 +1029,7 @@ body::before {
     align-items: center;
     gap: 8px;
     background: var(--accent-color);
-    color: #1a1714;
+    color: var(--on-accent);
     font-size: 0.95rem;
     font-weight: 600;
     padding: 12px 24px;
@@ -953,7 +1075,6 @@ body::before {
 }
 
 .filter-bar .search-input:focus {
-    outline: none;
     border-color: var(--accent-color);
     box-shadow: none;
     background: var(--bg-secondary);
@@ -1485,7 +1606,7 @@ body::before {
    Responsive Layout — Tablet & Mobile Breakpoints
    ========================================================================== */
 
-/* iPad & Tablet (768px - 1024px) */
+/* iPad & Tablet (701px - 1024px) */
 @media (max-width: 1024px) {
     .main-content {
         margin-left: 0;
@@ -1527,8 +1648,8 @@ body::before {
     }
 }
 
-/* Mobile phones (<= 768px) */
-@media (max-width: 768px) {
+/* Mobile phones (<= 700px) */
+@media (max-width: 700px) {
     .main-content {
         padding: 0.85rem 0.6rem calc(var(--tabbar-h) + 1rem + env(safe-area-inset-bottom, 0px));
         width: 100%;
@@ -1550,8 +1671,7 @@ body::before {
     .app-version,
     #nav-help,
     #nav-admin,
-    #nav-requests-admin,
-    #admin-nav { display: none !important; }
+    #nav-requests-admin { display: none !important; }
 
     .mobile-only,
     .nav-item.mobile-only { display: flex; }
@@ -1591,7 +1711,7 @@ body::before {
     }
 
     .shelf-subnav .nav-item {
-        min-height: 36px;
+        min-height: var(--touch-min);
         padding: 0 0.9rem;
         border: 1px solid var(--border-color);
         border-radius: 999px;
@@ -1601,7 +1721,25 @@ body::before {
     .shelf-subnav .nav-item.active {
         background: var(--accent-color);
         border-color: var(--accent-color);
-        color: #1a1714;
+        color: var(--on-accent);
+    }
+
+    /* Admin pages: one scrolling chip row, grouped, in place of the desktop Admin menu. */
+    #admin-nav:not([hidden]) { display: flex; }
+
+    .subnav-group {
+        display: flex;
+        flex-wrap: nowrap;
+        flex: none;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .subnav-group[hidden] { display: none; }
+
+    .subnav-group + .subnav-group {
+        padding-left: 0.75rem;
+        border-left: 1px solid var(--border-color);
     }
 
     .type-tabs-container,
@@ -1676,8 +1814,8 @@ body::before {
     }
 
     .inventory-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.5rem;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
     }
 
     .episode-grid,
@@ -1858,7 +1996,6 @@ body::before {
 
     .theme-btn,
     #auth-action-btn,
-    #user-display-name .btn,
     .search-pill-btn,
     .type-tab-btn,
     .modal-close-btn,
@@ -1930,11 +2067,10 @@ body::before {
     .shelf-brand { grid-column: 1; grid-row: 1; }
     .shelf-tools { grid-column: 1; grid-row: 2; justify-self: start; }
     .shelf-search { grid-column: 1; grid-row: 3; }
-    #user-display-name > span { display: none; }
 
     .inventory-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.4rem;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.6rem;
     }
 
     .episode-grid,
@@ -2084,7 +2220,7 @@ a.more-row::after, button.more-chevron::after {
 }
 .more-theme-pills { display: flex; gap: 0.35rem; }
 .theme-btn-pill {
-    min-height: 36px;
+    min-height: var(--touch-min);
     padding: 0 0.8rem;
     border: 1px solid var(--border-color);
     border-radius: 999px;
@@ -2095,7 +2231,7 @@ a.more-row::after, button.more-chevron::after {
 .theme-btn-pill.active {
     background: var(--accent-color);
     border-color: var(--accent-color);
-    color: #1a1714;
+    color: var(--on-accent);
 }
 .more-version {
     text-align: center;
@@ -2104,14 +2240,24 @@ a.more-row::after, button.more-chevron::after {
     margin-top: 0.75rem;
 }
 
+/* "Jump to letter" select: phones only (the A-Z strip is hidden there). */
+.inv-jump-letter { display: none; align-items: center; gap: 0.5rem; margin: 0 0 0.75rem; font-size: 0.875rem; color: var(--text-secondary); }
+.inv-jump-letter select {
+    min-height: var(--touch-min);
+    padding: 0 0.75rem;
+    font-size: 1rem;
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+}
+
 /* Library filter sheet: hidden state applies everywhere; all other styling is phone-only. */
 .inv-filter-sheet[hidden] { display: none; }
 
-/* Phone-only additions: library sheet, edge index, hero collapse, touch targets (<= 768px) */
-@media (max-width: 768px) {
-    /* Library: compact 3-up cards */
-    .inventory-layout { padding-right: 24px; }
-    .filter-bar { padding-right: 24px; }
+/* Phone-only additions: library sheet, edge index, hero collapse, touch targets (<= 700px) */
+@media (max-width: 700px) {
+    /* Library: 2-up cards */
 
     .inventory-grid .media-card { padding: 0; gap: 0.25rem; }
     .inventory-grid .media-card .media-specs,
@@ -2121,7 +2267,7 @@ a.more-row::after, button.more-chevron::after {
     /* renderPlaybackBadge sets inline display:flex, so this needs !important */
     .inventory-grid .media-card .playback-badge { display: none !important; }
     .inventory-grid .media-card .media-title {
-        font-size: 0.78rem;
+        font-size: 0.875rem;
         line-height: 1.2;
         display: -webkit-box;
         -webkit-line-clamp: 2;
@@ -2218,7 +2364,7 @@ a.more-row::after, button.more-chevron::after {
     .inv-pill.active {
         background: var(--accent-color);
         border-color: var(--accent-color);
-        color: #1a1714;
+        color: var(--on-accent);
     }
     .inv-sheet-guide {
         display: block;
@@ -2232,35 +2378,9 @@ a.more-row::after, button.more-chevron::after {
         cursor: pointer;
     }
 
-    /* A-Z edge index, iOS Contacts style */
-    .az-jump-strip {
-        display: flex !important;
-        position: fixed;
-        right: 0;
-        top: 140px;
-        bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom, 0px));
-        width: 22px;
-        height: auto;
-        flex-direction: column;
-        justify-content: space-evenly;
-        align-items: center;
-        gap: 0;
-        padding: 0;
-        background: transparent;
-        border: 0;
-        border-radius: 0;
-        box-shadow: none;
-        z-index: 900;
-        touch-action: none;
-    }
-    .az-jump-strip .az-letter-btn {
-        width: 22px;
-        padding: 0;
-        font-size: 10px;
-        line-height: 1;
-        min-height: 0;
-    }
-    .az-jump-strip .az-letter-btn[data-letter=""] { font-size: 8px; }
+    /* The A-Z edge strip is replaced by the "Jump to letter" control on phones. */
+    .az-jump-strip { display: none !important; }
+    .inv-jump-letter { display: inline-flex; }
 
     /* Coming Soon + Search: collapse the hero into one control row */
     #view-upcoming .search-hero-badge,
@@ -2341,8 +2461,13 @@ a.more-row::after, button.more-chevron::after {
         text-align: left;
         cursor: pointer;
     }
-    .user-overflow-menu .user-overflow-danger { color: #f87171; }
+    .user-overflow-menu .user-overflow-danger { color: var(--status-declined); }
     .admin-user-card-actions .btn { min-height: 44px; }
+
+    .dup-action { min-height: 44px; }
+    .edit-user-card { padding: 1.25rem; }
+    .modal-footer-sticky { margin: 1.25rem -1.25rem -1.25rem; padding: 0.75rem 1.25rem; }
+    .modal-footer-sticky .btn { min-height: 44px; }
 
     /* 44px touch targets */
     .touch-44 {
@@ -2392,4 +2517,139 @@ a.more-row::after, button.more-chevron::after {
 @media (max-width: 480px) {
     .request-admin-actions { width: 100%; }
     .request-admin-actions .btn { flex: 1; }
+}
+
+/* Sign-in card, second step, and Account page */
+.auth-card { text-align: left; }
+.auth-wordmark { text-align: center; font-weight: 700; font-size: 1.4rem; margin: 0 0 0.25rem; }
+.auth-title { text-align: center; margin: 0 0 1rem; }
+.auth-label { display: block; font-size: 0.85rem; margin-bottom: 0.25rem; }
+.auth-label-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }
+.auth-label-row .auth-label { margin: 0; }
+.auth-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.8rem; color: var(--accent); text-decoration: none; }
+.auth-eye-btn { position: absolute; right: 0; width: 44px; height: 44px; background: none; border: none; color: var(--text-secondary); cursor: pointer; font: inherit; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; }
+.auth-card button, .auth-card input { font-family: inherit; }
+.auth-error { color: var(--danger, #e5484d); font-size: 0.85rem; margin: 0 0 0.75rem; }
+#login-2fa-code { text-align: center; letter-spacing: 0.4em; font-size: 1.3rem; }
+.account-page { display: grid; gap: 1rem; max-width: 640px; }
+.account-card h3 { margin-top: 0; }
+.account-card.mobile-only { flex-direction: column; align-items: stretch; }
+
+/* Desktop and tablet shell (> 700px): one header row, Account menu, Admin menu. */
+@media (min-width: 701px) {
+    .shelf-bar {
+        flex-wrap: nowrap;
+        min-height: 64px;
+        box-sizing: border-box;
+        gap: 0.5rem 1rem;
+    }
+
+    .shelf-nav {
+        flex-wrap: nowrap;
+        flex: none;
+        gap: 0.25rem 0.9rem;
+    }
+
+    .shelf-search {
+        flex: 1 1 6rem;
+        min-width: 6rem;
+    }
+
+    .shelf-tools { flex-wrap: nowrap; flex: none; }
+
+    /* The grouped admin pages open as a left rail from the Admin entry, never a second bar. */
+    #admin-nav:not(.open) { display: none; }
+
+    #admin-nav.open {
+        position: fixed;
+        top: 64px;
+        left: 0;
+        bottom: 0;
+        z-index: 1090;
+        width: 15rem;
+        flex-direction: column;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        gap: 1rem;
+        overflow-y: auto;
+        padding: 1rem 1.25rem;
+        border-right: 1px solid var(--border-color);
+        box-shadow: 4px 0 16px rgba(0, 0, 0, 0.25);
+    }
+
+    #admin-nav.open .subnav-group {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.15rem;
+    }
+
+    #admin-nav.open .subnav-group[hidden] { display: none; }
+}
+
+.subnav-group-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.account-menu { position: relative; }
+
+.account-menu-btn {
+    min-height: 36px;
+    padding: 0 0.85rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-primary);
+    cursor: pointer;
+    white-space: nowrap;
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.account-menu-panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.5rem);
+    z-index: 1200;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 16rem;
+    padding: 0.85rem;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+}
+
+.account-menu-panel[hidden] { display: none; }
+
+.account-menu-panel .user-profile {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* Touch targets and the 14px text floor: phones, and any coarse pointer (tablets). */
+@media (max-width: 700px), (pointer: coarse) {
+    .btn { min-height: var(--touch-min); }
+    .btn-sm { min-height: var(--touch-min); }
+    .shelf-subnav .nav-item { min-height: var(--touch-min); }
+    .theme-btn-pill { min-height: var(--touch-min); }
+    .theme-btn { min-height: var(--touch-min); }
+    .help-toc a { display: inline-flex; align-items: center; min-height: var(--touch-min); }
+    .setup-checklist li { min-height: var(--touch-min); }
+    .poster-tile-title { display: flex; align-items: center; min-height: var(--touch-min); }
+}
+
+@media (max-width: 700px) {
+    .muted, label, .help-article li, .help-article p { font-size: 0.875rem; }
+    .src-tag, .free-badge { font-size: 0.75rem; }
 }

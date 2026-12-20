@@ -36,6 +36,10 @@ async function loadTrendingList() {
         const res = await fetch(`/api/v1/integrations/trending?media_type=${activeTrendingType}&window=${activeTrendingWindow}`);
         const data = await parseApiJson(res);
 
+        if (window.isTmdbMissingError(res, data)) {
+            window.renderTmdbNotConnected(container, data.detail);
+            return;
+        }
         if (!res.ok) {
             container.innerHTML = `<div class="section-card" style="text-align: center;"><p class="error-msg">${escapeHtml(data.detail || 'Failed to load trending titles.')}</p></div>`;
             return;

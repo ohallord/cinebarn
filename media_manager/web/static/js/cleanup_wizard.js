@@ -20,11 +20,7 @@ function renderCleanupStepIndicator() {
     const steps = [{ n: 1, label: '1. Settings' }, { n: 2, label: '2. Review' }, { n: 3, label: '3. Confirm' }];
     el.innerHTML = steps.map((s, i) => `
         ${i > 0 ? '<span style="align-self: center; color: var(--text-secondary);">&rarr;</span>' : ''}
-        <span style="padding: 4px 12px; border-radius: 999px; font-weight: 600; ${
-            s.n === _cleanupStep
-                ? 'background: var(--accent-color); color: #fff;'
-                : 'background: rgba(255,255,255,0.06); color: var(--text-secondary);'
-        }">${s.label}</span>
+        <span class="step-pill${s.n === _cleanupStep ? ' active' : ''}">${s.label}</span>
     `).join('');
 }
 

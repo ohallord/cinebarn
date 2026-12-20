@@ -195,6 +195,8 @@ async def admin_reset_user_password(
 
 class UpdateUserPermissionsRequest(BaseModel):
     permissions: Optional[int] = None
+    # The ADMIN bit is only honoured when this is "admin" (the editor's Account type).
+    role: Optional[str] = None
     # Explicit null clears the override (falls back to the global limit); 0 = unlimited.
     quota_movie: Optional[int] = None
     quota_tv: Optional[int] = None
@@ -275,7 +277,7 @@ async def update_user_permissions(
     Change a user's permission bits and/or quota overrides.
     Rules: admin, or MANAGE_USERS acting on a non-admin; never your own account;
     you can only grant or revoke bits you hold yourself; ADMIN and MANAGE_USERS
-    can only be granted or revoked by an admin; granting ADMIN also sets role=admin.
+    can only be granted or revoked by an admin; granting ADMIN also sets role=admin and requires role=admin in the request.
     """
     if not _can_manage_users(actor):
         raise HTTPException(status_code=403, detail="Not authorized to change permissions")
@@ -302,6 +304,8 @@ async def update_user_permissions(
                 raise HTTPException(status_code=403, detail="Only an admin can grant or revoke ADMIN or MANAGE_USERS")
             if changed & ~perm.effective_permissions(actor):
                 raise HTTPException(status_code=403, detail="You cannot grant or revoke a permission you do not have")
+        if new_bits & perm.ADMIN and req.role != "admin":
+            raise HTTPException(status_code=400, detail="Choose Account type Admin to grant admin.")
         if new_bits & perm.ADMIN:
             user.role = "admin"
             user.permissions = perm.ALL
