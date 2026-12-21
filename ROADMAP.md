@@ -1,6 +1,6 @@
 # Roadmap
 
-This file lists what is planned and what has been decided against. It is not a promise of dates. Ideas go to [Discussions](https://github.com/ohallord/reelhouse/discussions) first. Accepted work gets an issue.
+This file lists what is planned and what has been decided against. It is not a promise of dates. Ideas go to [Discussions](https://github.com/ohallord/cinebarn/discussions) first. Accepted work gets an issue.
 
 ## Vision
 

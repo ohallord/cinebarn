@@ -1,4 +1,4 @@
-# Reelhouse — Internal Architecture
+# Cinebarn — Internal Architecture
 
 This file used to duplicate the architecture docs and had drifted out of sync
 (missing Coming Soon, Trending, My Requests, and everything added since). The

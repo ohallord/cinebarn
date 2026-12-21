@@ -1,10 +1,10 @@
 ---
 name: Bug report
-about: Something in Reelhouse is broken or behaves unexpectedly
+about: Something in Cinebarn is broken or behaves unexpectedly
 labels: bug
 ---
 
-<!-- Security issue? Report it privately. See https://github.com/ohallord/reelhouse/security/policy. Do not paste a vulnerability here. -->
+<!-- Security issue? Report it privately. See https://github.com/ohallord/cinebarn/security/policy. Do not paste a vulnerability here. -->
 
 **What happened**
 
