@@ -37,7 +37,7 @@ if [ -n "${MM_DB_PATH:-}" ]; then
     esac
 fi
 
-echo "Installing Reelhouse Watcher as a systemd service..."
+echo "Installing Cinebarn Watcher as a systemd service..."
 
 # Heartbeat token shared with the web app (its WATCHER_HEARTBEAT_TOKEN).
 # Kept in a root-only env file, not the world-readable unit file. An existing
@@ -56,7 +56,7 @@ fi
 # Create the service file
 cat <<EOF | sudo tee ${SERVICE_FILE} > /dev/null
 [Unit]
-Description=Reelhouse File Watcher
+Description=Cinebarn File Watcher
 After=network.target
 
 [Service]

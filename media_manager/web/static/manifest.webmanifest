@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Reelhouse",
-  "short_name": "Reelhouse",
+  "name": "Cinebarn",
+  "short_name": "Cinebarn",
   "description": "Browse, request and manage your media library.",
   "start_url": "/",
   "scope": "/",

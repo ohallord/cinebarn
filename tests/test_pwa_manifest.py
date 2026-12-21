@@ -36,7 +36,7 @@ class TestManifestRoute(unittest.TestCase):
         self.assertEqual(m["display"], "standalone")
         self.assertEqual(m["start_url"], "/")
         self.assertEqual(m["scope"], "/")
-        self.assertEqual(m["name"], "Reelhouse")
+        self.assertEqual(m["name"], "Cinebarn")
         self.assertTrue(m["short_name"])
 
     def test_colors_match_dark_palette(self):
@@ -88,7 +88,7 @@ class TestIndexHead(unittest.TestCase):
         self.assertIn(
             '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">', self.head
         )
-        self.assertIn('<meta name="apple-mobile-web-app-title" content="Reelhouse">', self.head)
+        self.assertIn('<meta name="apple-mobile-web-app-title" content="Cinebarn">', self.head)
 
     def test_viewport_covers_notch(self):
         self.assertIn("viewport-fit=cover", self.head)

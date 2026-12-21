@@ -15,7 +15,7 @@ NO_DB_COMMANDS = {"transcode-worker"}
 @click.group()
 @click.pass_context
 def cli(ctx):
-    """Reelhouse CLI for inventory management, duplicate detection, and web portal serving."""
+    """Cinebarn CLI for inventory management, duplicate detection, and web portal serving."""
     if ctx.invoked_subcommand in NO_DB_COMMANDS:
         return
     setup_logging()
@@ -88,7 +88,7 @@ def watch():
 @click.option('--host', default=WEB_HOST, help="Host interface to bind")
 @click.option('--port', default=WEB_PORT, help="Port to listen on")
 def serve(host, port):
-    """Start the Reelhouse Web Portal server."""
+    """Start the Cinebarn Web Portal server."""
     logging.info(f"Starting Web Portal server at http://{host}:{port}")
     uvicorn.run("media_manager.web.app:app", host=host, port=port, reload=False)
 

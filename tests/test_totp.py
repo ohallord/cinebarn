@@ -66,10 +66,10 @@ class TestTotpMaths(unittest.TestCase):
         self.assertEqual(totp.decrypt_secret(enc), s)
 
     def test_otpauth_uri(self):
-        uri = totp.otpauth_uri("ABC", "da n@x", "Reelhouse")
-        self.assertTrue(uri.startswith("otpauth://totp/Reelhouse:da%20n%40x?"))
+        uri = totp.otpauth_uri("ABC", "da n@x", "Cinebarn")
+        self.assertTrue(uri.startswith("otpauth://totp/Cinebarn:da%20n%40x?"))
         self.assertIn("secret=ABC", uri)
-        self.assertIn("issuer=Reelhouse", uri)
+        self.assertIn("issuer=Cinebarn", uri)
 
     def test_qr_is_an_svg_data_uri(self):
         self.assertTrue(totp.qr_data_uri("otpauth://totp/x?secret=ABC").startswith("data:image/svg+xml"))

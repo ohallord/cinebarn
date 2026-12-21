@@ -1,6 +1,6 @@
 ---
 title: User guide
-description: How to browse the Reelhouse library, search, request movies and TV shows, and follow a request from requested to available.
+description: How to browse the Cinebarn library, search, request movies and TV shows, and follow a request from requested to available.
 ---
 
 # User guide
@@ -15,10 +15,10 @@ The portal installs as an app. Use your browser's Add to Home Screen and it open
 
 ## Your first sign-in
 
-An admin creates your account. Sign in, then change the password when asked. Changing a password signs out every other session on your account. If you forget it, **Forgot Password** sends a verification code by email or SMS when the admin has set that up. Codes expire after 10 minutes and lock after 5 wrong guesses.
+An admin creates your account. Sign in, then change the password when asked. Changing a password signs out every other session on your account. If you forget it, **Forgot Password** sends a verification code by email. Codes expire after 10 minutes and lock after 5 wrong guesses.
 
 ## Where to go
 
 - [Library and search](library-and-search.md): what you own, in what quality, and what you have watched.
 - [Requests and discovery](requests-and-discovery.md): ask for a title and follow it until it is ready.
-- [Comparison with alternatives](comparison.md): how Reelhouse differs from Seerr, Tautulli, Maintainerr, and the Sonarr and Radarr interfaces.
+- [Comparison with alternatives](comparison.md): how Cinebarn differs from Seerr, Tautulli, Maintainerr, and the Sonarr and Radarr interfaces.

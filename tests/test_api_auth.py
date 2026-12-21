@@ -235,6 +235,23 @@ class TestApiAuthWithRealUser(unittest.TestCase):
         )
         self.assertEqual(reuse_resp.status_code, 400)
 
+    def test_phone_2fa_sends_code_by_email_when_no_sms_sender(self):
+        # There is no SMS sender, so a phone second factor must not silently send nothing.
+        from unittest.mock import AsyncMock, patch
+        from media_manager.web.services import email as email_service
+        asyncio.run(self._create_user(two_factor_enabled=True, two_factor_method="phone"))
+        sender = AsyncMock(return_value=True)
+        with patch.object(email_service, "send_email_notification", sender):
+            response = self.client.post(
+                "/api/v1/auth/login", json={"username": self.USERNAME, "password": self.password}
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "requires_2fa")
+        sender.assert_called_once()
+        to_address, _subject, body = sender.call_args.args
+        self.assertEqual(to_address, "auth-flow@example.com")
+        self.assertIn(FIXED_CODE, body)
+
     def test_bypass_2fa_endpoint_gone(self):
         asyncio.run(self._create_user(two_factor_enabled=True, two_factor_method="phone"))
         login_resp = self.client.post(

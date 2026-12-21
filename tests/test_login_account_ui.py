@@ -41,7 +41,7 @@ class TestSignInCard(unittest.TestCase):
     def test_card_is_a_dialog_with_wordmark(self):
         self.assertRegex(self.card, r'role="dialog"')
         self.assertIn('aria-modal="true"', self.card)
-        self.assertIn("Reelhouse", self.card)
+        self.assertIn("Cinebarn", self.card)
         self.assertIn("/static/img/logo.svg", self.card)
 
     def test_toggle_and_forgot_are_accessible(self):
@@ -137,6 +137,6 @@ class TestInstall(unittest.TestCase):
 
     def test_help_has_install_tip(self):
         html = _read("index.html")
-        self.assertIn("Install Reelhouse", html)
+        self.assertIn("Install Cinebarn", html)
         self.assertIn("Add to Home Screen", html)
         self.assertIn("Install app", html)

@@ -9,7 +9,7 @@ Authenticator-app sign-in (TOTP, RFC 6238) helpers.
 - Recovery codes: 10 single-use codes; only an HMAC-SHA256 under JWT_SECRET is stored.
 - Failure lockout: failed attempts are rows in auth_challenge_issues (flow "totp_fail"), so
   the count is shared by every replica and expires with the table's normal purge.
-- Policy: `require_totp_for_admins` lives in IntegrationConfig.extra_json (service
+- Policy: `require_totp_for_admins` (and the Plex, Jellyfin and Emby sign-in settings) live in IntegrationConfig.extra_json (service
   "auth_policy"), the same generic-settings pattern as request_policy. Default off.
 """
 import base64
@@ -43,7 +43,7 @@ LOCKOUT_SECONDS = 300      # ... inside this window lock TOTP attempts
 PAD_SECONDS = 0.3          # a code check never answers faster than this
 FAIL_FLOW = "totp_fail"
 POLICY_SERVICE = "auth_policy"
-ISSUER = "Reelhouse"
+ISSUER = "Cinebarn"
 
 _now = time.time
 
@@ -192,28 +192,63 @@ async def record_failure(db: AsyncSession, user_id: str) -> None:
 
 # ---- policy -----------------------------------------------------------------
 
-async def get_policy(db: AsyncSession) -> Dict[str, bool]:
-    cfg = (await db.execute(select(IntegrationConfig).where(
+POLICY_DEFAULTS = {
+    "require_totp_for_admins": False,
+    "require_totp_for_external": False,   # ask for the authenticator app after a Plex sign-in too
+    "plex_signin_enabled": False,
+    "plex_signin_mode": "link_only",      # or "auto_create"
+    "jellyfin_signin_enabled": False,
+    "jellyfin_signin_mode": "link_only",
+    "emby_signin_enabled": False,
+    "emby_signin_mode": "link_only",
+    "oidc_signin_enabled": False,
+    "oidc_signin_mode": "link_only",
+}
+PLEX_MODES = ("link_only", "auto_create")
+
+
+def _normalize_policy(raw) -> Dict[str, object]:
+    raw = raw if isinstance(raw, dict) else {}
+    out: Dict[str, object] = dict(POLICY_DEFAULTS)
+    for key in ("require_totp_for_admins", "require_totp_for_external", "plex_signin_enabled",
+                "jellyfin_signin_enabled", "emby_signin_enabled", "oidc_signin_enabled"):
+        out[key] = raw.get(key) is True
+    for key in ("plex_signin_mode", "jellyfin_signin_mode", "emby_signin_mode", "oidc_signin_mode"):
+        if raw.get(key) in PLEX_MODES:
+            out[key] = raw[key]
+    return out
+
+
+async def _policy_row(db: AsyncSession):
+    return (await db.execute(select(IntegrationConfig).where(
         IntegrationConfig.service_name == POLICY_SERVICE))).scalar_one_or_none()
+
+
+async def get_policy(db: AsyncSession) -> Dict[str, object]:
+    cfg = await _policy_row(db)
     raw = {}
     if cfg is not None and cfg.extra_json:
         try:
             raw = json.loads(cfg.extra_json)
         except ValueError:
             raw = {}
-    return {"require_totp_for_admins": bool(isinstance(raw, dict) and raw.get("require_totp_for_admins") is True)}
+    return _normalize_policy(raw)
 
 
-async def save_policy(db: AsyncSession, require_totp_for_admins: bool) -> Dict[str, bool]:
-    cfg = (await db.execute(select(IntegrationConfig).where(
-        IntegrationConfig.service_name == POLICY_SERVICE))).scalar_one_or_none()
+async def save_policy(db: AsyncSession, require_totp_for_admins: Optional[bool] = None, **updates) -> Dict[str, object]:
+    """Merge `updates` into the stored policy; keys not named keep their value."""
+    cfg = await _policy_row(db)
+    merged = await get_policy(db)
+    updates["require_totp_for_admins"] = require_totp_for_admins
+    merged.update({k: v for k, v in updates.items() if k in POLICY_DEFAULTS and v is not None})
+    merged = _normalize_policy(merged)
     if cfg is None:
         cfg = IntegrationConfig(service_name=POLICY_SERVICE, api_url="", api_key_encrypted="",
                                 enabled=True, status="HEALTHY")
         db.add(cfg)
-    cfg.extra_json = json.dumps({"require_totp_for_admins": bool(require_totp_for_admins)})
+    cfg.extra_json = json.dumps(merged)
     await db.commit()
-    return {"require_totp_for_admins": bool(require_totp_for_admins)}
+    return merged
 
 
 async def enrol_required(db: AsyncSession, user) -> bool:

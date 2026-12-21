@@ -1,13 +1,13 @@
 ---
 title: FAQ
-description: Answers about Reelhouse. Does it download, which media servers work, is a GPU required, can it delete my files, and how it differs from Seerr and Maintainerr.
+description: Answers about Cinebarn. Does it download, which media servers work, is a GPU required, can it delete my files, and how it differs from Seerr and Maintainerr.
 ---
 
 # FAQ
 
-## Does Reelhouse download anything?
+## Does Cinebarn download anything?
 
-No. Radarr, Sonarr and your download client do the downloading. Reelhouse adds titles to Radarr and Sonarr, shows their queues, and files finished downloads.
+No. Radarr, Sonarr and your download client do the downloading. Cinebarn adds titles to Radarr and Sonarr, shows their queues, and files finished downloads.
 
 ## Does it replace Radarr, Sonarr or my media server?
 
@@ -51,4 +51,4 @@ Use `bash scripts/run_tests.sh`. It points `DB_PATH` at a throwaway file so test
 
 ## Where do I ask questions or report bugs?
 
-Questions go to [Discussions](https://github.com/ohallord/reelhouse/discussions). Bugs and feature requests go to [Issues](https://github.com/ohallord/reelhouse/issues). Security problems follow the [security policy](https://github.com/ohallord/reelhouse/security/policy).
+Questions go to [Discussions](https://github.com/ohallord/cinebarn/discussions). Bugs and feature requests go to [Issues](https://github.com/ohallord/cinebarn/issues). Security problems follow the [security policy](https://github.com/ohallord/cinebarn/security/policy).

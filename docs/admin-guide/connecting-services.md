@@ -1,6 +1,6 @@
 ---
 title: Connecting services
-description: Connect Radarr, Sonarr, SABnzbd, TMDb, Fanart.tv, Syncthing, SMTP and Plex, Emby or Jellyfin to Reelhouse from the Admin Setup page.
+description: Connect Radarr, Sonarr, SABnzbd, TMDb, Fanart.tv, Syncthing, SMTP and Plex, Emby or Jellyfin to Cinebarn from the Admin Setup page.
 ---
 
 # Connecting services

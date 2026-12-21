@@ -117,6 +117,10 @@ def setup_logging(log_level=logging.INFO):
 
     root_logger = logging.getLogger()
     root_logger.setLevel(log_level)
+    # httpx/httpcore log every request URL at INFO. Some URLs carry credentials (plex.tv PIN
+    # polls), so their INFO lines are never emitted: not to console, file or the SSE stream.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
     if root_logger.handlers:
         return root_logger

@@ -44,8 +44,17 @@ class User(Base):
     totp_secret_enc = Column(Text, nullable=True)
     totp_enabled = Column(Boolean, nullable=False, default=False, server_default="0")
     totp_last_step = Column(Integer, nullable=False, default=0, server_default="0")
+    # Linked external identity (Plex sign-in). external_id is the provider's stable account id,
+    # never a username; (auth_provider, external_id) is unique.
+    auth_provider = Column(String(32), nullable=True)
+    external_id = Column(String(128), nullable=True)
+    # Jellyfin/Emby: the ServerId the link was made against. A link only signs in while it equals
+    # the configured server's ServerId; NULL means unbound, so it cannot sign in until relinked.
+    external_server_id = Column(String(128), nullable=True)
 
     passkeys = relationship("PasskeyCredential", back_populates="user", cascade="all, delete-orphan")
+
+    __table_args__ = (Index("uq_users_provider_external", "auth_provider", "external_id", unique=True),)
 
 class RecoveryCode(Base):
     """One single-use TOTP recovery code. Only an HMAC of the code is stored."""

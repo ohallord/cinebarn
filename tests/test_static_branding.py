@@ -25,7 +25,7 @@ class TestBranding(unittest.TestCase):
         root = ET.parse(os.path.join(STATIC, "img", "logo.svg")).getroot()
         self.assertTrue(root.tag.endswith("svg"))
         self.assertEqual(root.get("viewBox"), "0 0 64 64")
-        self.assertEqual(root.get("aria-label"), "Reelhouse")
+        self.assertEqual(root.get("aria-label"), "Cinebarn")
 
     def test_icon_links_point_at_existing_files(self):
         hrefs = re.findall(r'<link rel="(?:icon|apple-touch-icon)"[^>]*href="/static/([^"]+)"', self.html)

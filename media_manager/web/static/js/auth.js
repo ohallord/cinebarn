@@ -291,7 +291,7 @@ window.showForcedPasswordChangeModal = function() {
 };
 
 document.addEventListener('DOMContentLoaded', () => {
-    checkSession();
+    const sessionChecked = checkSession();
 
     const loginForm = document.getElementById('login-form');
     const closeBtn = document.getElementById('close-auth-modal');
@@ -445,6 +445,170 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
+
+    // Sign in with Plex: the button only shows when an admin turned it on and Plex is set up.
+    const plexBtn = document.getElementById('plex-login-btn');
+    let plexTimer = null;
+    function stopPlexPolling() {
+        if (plexTimer) { clearTimeout(plexTimer); plexTimer = null; }
+        if (plexBtn) { plexBtn.disabled = false; plexBtn.textContent = 'Sign in with Plex'; }
+    }
+    async function pollPlex(pinId, popup, deadline) {
+        if (Date.now() > deadline) { stopPlexPolling(); showToast('The Plex sign-in timed out. Try again.'); return; }
+        try {
+            const res = await fetch('/api/v1/auth/plex/pin/' + encodeURIComponent(pinId));
+            const data = await parseApiJson(res);
+            if (!res.ok) throw new Error((data && data.detail) || 'Plex sign-in failed');
+            if (data.status === 'pending') {
+                plexTimer = setTimeout(() => pollPlex(pinId, popup, deadline), 2000);
+                return;
+            }
+            stopPlexPolling();
+            if (popup && !popup.closed) popup.close();
+            if (data.status === 'requires_2fa') {
+                showSecondStep(data);
+            } else if (data.user) {
+                await finishLogin(data.user, !!data.totp_enrol_required);
+            } else {
+                throw new Error('Plex sign-in succeeded but user details are missing.');
+            }
+        } catch (err) {
+            stopPlexPolling();
+            if (popup && !popup.closed) popup.close();
+            showToast(err.message);
+        }
+    }
+    if (plexBtn) {
+        fetch('/api/v1/auth/providers').then(parseApiJson).then(p => {
+            plexBtn.hidden = !(p && p.plex === true);
+        }).catch(() => { plexBtn.hidden = true; });
+        plexBtn.addEventListener('click', async () => {
+            // Open the window inside the click so pop-up blockers allow it, then point it at plex.tv.
+            const popup = window.open('', '_blank');
+            if (popup) popup.opener = null;
+            plexBtn.disabled = true;
+            plexBtn.textContent = 'Waiting for Plex...';
+            try {
+                const res = await fetch('/api/v1/auth/plex/pin', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ purpose: 'login' })
+                });
+                const data = await parseApiJson(res);
+                if (!res.ok) throw new Error((data && data.detail) || 'Plex sign-in failed');
+                if (!popup) { showToast('Allow pop-ups for this site to sign in with Plex.'); stopPlexPolling(); return; }
+                popup.location = data.auth_url;
+                pollPlex(data.pin_id, popup, Date.now() + (data.expires_in || 900) * 1000);
+            } catch (err) {
+                if (popup) popup.close();
+                stopPlexPolling();
+                showToast(err.message);
+            }
+        });
+    }
+
+    // Sign in with Jellyfin / Emby: the buttons only show when an admin turned them on. They use the
+    // username and password typed in the form above, which the portal passes to the media server once.
+    // Nothing is kept: the fields are cleared as soon as the answer is back.
+    ['jellyfin', 'emby'].forEach(function (provider) {
+        const btn = document.getElementById(provider + '-login-btn');
+        if (!btn) return;
+        const label = provider === 'emby' ? 'Emby' : 'Jellyfin';
+        fetch('/api/v1/auth/providers').then(parseApiJson).then(p => {
+            btn.hidden = !(p && p[provider] === true);
+        }).catch(() => { btn.hidden = true; });
+        btn.addEventListener('click', async () => {
+            const username = document.getElementById('login-username').value.trim();
+            const password = document.getElementById('login-password').value;
+            if (!username || !password) { showToast('Enter your ' + label + ' username and password above first.'); return; }
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/v1/auth/' + provider + '/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username: username, password: password })
+                });
+                const data = await parseApiJson(res);
+                document.getElementById('login-password').value = '';
+                if (!res.ok) throw new Error((data && data.detail) || label + ' sign-in failed');
+                if (data.status === 'requires_2fa') {
+                    showSecondStep(data);
+                } else if (data.user) {
+                    await finishLogin(data.user, !!data.totp_enrol_required);
+                } else {
+                    throw new Error(label + ' sign-in succeeded but user details are missing.');
+                }
+            } catch (err) {
+                showToast(err.message);
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    });
+
+    // Sign in with OIDC: the portal returns the URL of the provider and the browser goes there. The
+    // provider sends it back to the portal, which leaves one of the fixed #oidc-... flags in the
+    // address; nothing the provider says is ever shown or put in the page.
+    const oidcBtn = document.getElementById('oidc-login-btn');
+    const OIDC_ERRORS = {
+        'oidc-state': 'The sign-in could not be matched to this browser. Try again.',
+        'oidc-denied': 'The provider did not approve the sign-in.',
+        'oidc-token': 'The provider sign-in could not be verified.',
+        'oidc-unavailable': 'The provider is not reachable. Try again in a moment.'
+    };
+    if (oidcBtn) {
+        fetch('/api/v1/auth/providers').then(parseApiJson).then(p => {
+            oidcBtn.hidden = !(p && p.oidc === true);
+            if (p && p.oidc === true && typeof p.oidc_name === 'string' && p.oidc_name) {
+                oidcBtn.textContent = 'Sign in with ' + p.oidc_name;
+            }
+        }).catch(() => { oidcBtn.hidden = true; });
+        oidcBtn.addEventListener('click', async () => {
+            oidcBtn.disabled = true;
+            try {
+                const res = await fetch('/api/v1/auth/oidc/start', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ purpose: 'login' })
+                });
+                const data = await parseApiJson(res);
+                if (!res.ok) throw new Error((data && data.detail) || 'Sign-in failed');
+                if (!data || typeof data.auth_url !== 'string' || data.auth_url.indexOf('https://') !== 0) {
+                    throw new Error('The provider address is not usable.');
+                }
+                window.location.assign(data.auth_url);
+            } catch (err) {
+                oidcBtn.disabled = false;
+                showToast(err.message);
+            }
+        });
+    }
+    async function handleOidcReturn() {
+        const flag = (location.hash || '').replace('#', '');
+        if (flag.indexOf('oidc-') !== 0) return;
+        history.replaceState(null, '', location.pathname + location.search);
+        if (OIDC_ERRORS[flag]) { showToast(OIDC_ERRORS[flag]); return; }
+        if (flag !== 'oidc-done') return;
+        try {
+            const res = await fetch('/api/v1/auth/oidc/complete', { method: 'POST' });
+            const data = await parseApiJson(res);
+            if (!res.ok) throw new Error((data && data.detail) || 'Sign-in failed');
+            if (data.status === 'linked') {
+                if (window.currentUser) window.currentUser.auth_provider = 'oidc';
+                showToast('Account linked.');
+                location.hash = '#account';
+            } else if (data.status === 'requires_2fa') {
+                showSecondStep(data);
+            } else if (data.user) {
+                await finishLogin(data.user, !!data.totp_enrol_required);
+            } else {
+                throw new Error('Sign-in succeeded but user details are missing.');
+            }
+        } catch (err) {
+            showToast(err.message);
+        }
+    }
+    sessionChecked.then(handleOidcReturn);
 
     const forgotLink = document.getElementById('forgot-password-link');
     if (forgotLink) {

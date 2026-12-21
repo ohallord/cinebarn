@@ -42,7 +42,7 @@ def build_email(request: Dict[str, Any], user: User) -> tuple:
     body = (
         f"Hi {name},\n\n"
         f"The {kind} you requested, \"{title}\", has been downloaded and is ready to watch.\n\n"
-        "You can see all your requests on the My Requests page in Reelhouse.\n\n"
+        "You can see all your requests on the My Requests page in Cinebarn.\n\n"
         "To stop these emails, untick \"Email me when my requests are ready\" on that page.\n"
     )
     return subject, body

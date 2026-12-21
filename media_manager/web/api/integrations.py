@@ -159,7 +159,7 @@ async def get_integration_configs(
 ):
     result = await db.execute(select(IntegrationConfig))
     # request_policy / feature_flags are internal settings rows, not integrations.
-    configs = [c for c in result.scalars().all() if getattr(c, "service_name", None) not in ("request_policy", "feature_flags")]
+    configs = [c for c in result.scalars().all() if getattr(c, "service_name", None) not in ("request_policy", "feature_flags", "oidc")]
     return {
         "configs": [
             {

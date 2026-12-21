@@ -30,7 +30,7 @@ SYNC_POSTGRES_URI = os.getenv("SYNC_POSTGRES_URI") or _sync_postgres_uri(POSTGRE
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = int(os.getenv("JWT_EXPIRATION_HOURS", "720"))
 RP_ID = os.getenv("RP_ID", "localhost")
-RP_NAME = os.getenv("RP_NAME", "Reelhouse Portal")
+RP_NAME = os.getenv("RP_NAME", "Cinebarn Portal")
 INITIAL_ADMIN_USER = os.getenv("INITIAL_ADMIN_USER", "admin")
 # No default: if unset, first-login admin bootstrap is disabled (fail closed).
 # setup.sh generates one into .env; Helm reads it from the chart Secret.
