@@ -1,6 +1,6 @@
 # Governance
 
-Reelhouse is a single-maintainer project. The maintainer makes the final call on what gets merged and released. This is often called the BDFL model.
+Cinebarn is a single-maintainer project. The maintainer makes the final call on what gets merged and released. This is often called the BDFL model.
 
 ## Maintainers
 
@@ -8,7 +8,7 @@ Reelhouse is a single-maintainer project. The maintainer makes the final call on
 | --- | --- | --- |
 | Dan O'Halloran | [profile](https://github.com/ohallord) | Maintainer and admin |
 
-There is no second admin yet. A backup admin is wanted, so the project isn't stranded if one account is lost. If you've contributed for a while and want to help, say so in [Discussions](https://github.com/ohallord/reelhouse/discussions).
+There is no second admin yet. A backup admin is wanted, so the project isn't stranded if one account is lost. If you've contributed for a while and want to help, say so in [Discussions](https://github.com/ohallord/cinebarn/discussions).
 
 ## How decisions are made
 
@@ -27,7 +27,7 @@ A contributor with a record of reviewed, merged pull requests can be invited to 
 
 ## Code of conduct and security
 
-Everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as described in the [security policy](https://github.com/ohallord/reelhouse/security/policy). The [threat model](docs/THREAT_MODEL.md) explains what the project defends against.
+Everyone follows the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as described in the [security policy](https://github.com/ohallord/cinebarn/security/policy). The [threat model](docs/THREAT_MODEL.md) explains what the project defends against.
 
 ## Changing this document
 

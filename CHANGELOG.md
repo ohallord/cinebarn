@@ -1,6 +1,6 @@
 # Changelog
 
-User-visible changes to Reelhouse should be recorded here. The layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+User-visible changes to Cinebarn should be recorded here. The layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
@@ -15,6 +15,10 @@ User-visible changes to Reelhouse should be recorded here. The layout follows [K
 - A first-contribution section in `CONTRIBUTING.md`, and Discussions and security links in the issue chooser.
 - Dependabot updates for pip, Docker, and GitHub Actions.
 - A CI job that checks dependency licenses and uploads a CycloneDX SBOM.
+
+### Fixed
+
+- The public docs, issue and PR templates, and the README now name the product Cinebarn and link `github.com/ohallord/cinebarn`. The old `reelhouse` links still redirect.
 
 ## Version tags through v1.46.1
 
