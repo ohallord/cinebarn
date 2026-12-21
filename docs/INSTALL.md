@@ -1,6 +1,6 @@
 # Installation Guide
 
-This covers every way to run Reelhouse: a quick local/bare-metal setup,
+This covers every way to run Cinebarn: a quick local/bare-metal setup,
 Docker, and Kubernetes (via the bundled Helm chart), plus how the CLI, config,
 and integrations fit together.
 
@@ -63,8 +63,8 @@ sudo apt-get install -y python3 python3-venv ffmpeg git
 ## Quick install (bare metal)
 
 ```bash
-git clone <this-repo-url> reelhouse
-cd reelhouse
+git clone <this-repo-url> cinebarn
+cd cinebarn
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -108,7 +108,7 @@ rest runs on defaults: SQLite database, no external integrations configured.
 | `LOG_RETENTION_DAYS` | `90` | Daily sweep deletes `app_log_events` older than this (`0` = off). `[MEDIA_REQUEST]` rows are never deleted |
 | `LOG_RETENTION_DRY_RUN` | `true` | While `true` the sweep only logs how many rows it would delete. Set `false` to delete |
 | `RP_ID` | `localhost` | WebAuthn/passkey relying party ID - set to your actual domain if using passkeys |
-| `RP_NAME` | `Reelhouse Portal` | WebAuthn/passkey display name |
+| `RP_NAME` | `Cinebarn Portal` | WebAuthn/passkey display name |
 | `INITIAL_ADMIN_USER` | `admin` | Bootstrap admin username (created on first login attempt if no users exist) |
 | `INITIAL_ADMIN_PASSWORD` | none (required) | One-time bootstrap admin password; unset means no admin is created. Changed on first login |
 | `MEDIA_DIRECTORIES` | example paths in `config.py` | Comma-separated list of directories to scan/search (e.g. `/media/Movies,/media/TvShows`) |
@@ -170,7 +170,7 @@ There's no bundled systemd unit for the web portal since most people run it
 via Docker/Kubernetes (below) - but the pattern is identical if you want one:
 ```ini
 [Unit]
-Description=Reelhouse Web Portal
+Description=Cinebarn Web Portal
 After=network.target
 
 [Service]

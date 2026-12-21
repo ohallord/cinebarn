@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild the Reelhouse brand files: logo SVGs, app icons and README headers.
+"""Rebuild the Cinebarn brand files: logo SVGs, app icons and README headers.
 
 Dev-only tool. It needs no secrets and adds nothing to requirements.txt.
 Run it by hand when the mark, name or tagline changes, then commit the output.
@@ -41,7 +41,7 @@ CREAM = "#f3ecdf"
 MUTED_DARK = "#c4b8a5"
 MUTED_LIGHT = "#5c5348"
 TAGLINE = "Requests, library and cleanup in one place"
-NAME = "Reelhouse"
+NAME = "Cinebarn"
 
 
 def mark_group(uid, fill):
@@ -66,7 +66,7 @@ def logo_svg(uid="rh", rounded=True, scale=1.0, label=True):
     g = mark_group(uid, BRASS)
     if scale != 1.0:
         g = '<g transform="translate(32 32) scale({}) translate(-32 -32)">{}</g>'.format(scale, g)
-    attrs = ' role="img" aria-label="Reelhouse"' if label else ""
+    attrs = ' role="img" aria-label="Cinebarn"' if label else ""
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"{}>{}{}</svg>\n'.format(attrs, rect, g)
 
 
@@ -93,7 +93,7 @@ def wordmark_svg(bold_font):
     width = 64 + 14 + w + 4
     mark = mark_group("rhw", BRASS)
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0f} 64" role="img" aria-label="Reelhouse">'
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0f} 64" role="img" aria-label="Cinebarn">'
         '<style>.t{{fill:{ink}}}@media (prefers-color-scheme:dark){{.t{{fill:{cream}}}}}</style>'
         '<rect width="64" height="64" rx="14" fill="{ink}"/>{m}'
         '<path class="t" transform="translate(78 44.5)" d="{d}"/></svg>\n'

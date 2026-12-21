@@ -1,6 +1,6 @@
 ---
 title: Duplicates and cleanup
-description: Rank duplicate media files by quality score, preview Delete-Worse, run the playback-based cleanup wizard, and re-download empty files with Reelhouse.
+description: Rank duplicate media files by quality score, preview Delete-Worse, run the playback-based cleanup wizard, and re-download empty files with Cinebarn.
 ---
 
 # Duplicates and cleanup

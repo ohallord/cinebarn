@@ -1,6 +1,6 @@
 ---
 title: Users and security
-description: Manage Reelhouse accounts, passkeys and 2FA, understand the fail-closed bootstrap, and put the portal behind HTTPS.
+description: Manage Cinebarn accounts, passkeys and 2FA, understand the fail-closed bootstrap, and put the portal behind HTTPS.
 ---
 
 # Users and security
@@ -12,6 +12,12 @@ description: Manage Reelhouse accounts, passkeys and 2FA, understand the fail-cl
 Sign-in supports passwords, WebAuthn passkeys and 2FA. After an admin changes a password, that user must set a new one. Changing a password signs out every other session. Disabled accounts cannot sign in.
 
 **Authenticator app.** Anyone can turn on an authenticator app (Google Authenticator, 1Password, Aegis and similar) under Account > Security: scan the QR code, confirm with one code, and save the 10 single-use recovery codes. From then on sign-in asks for the app code instead of an emailed code. Turning it off needs the password and a code. If someone loses their phone and recovery codes, open their entry in Users and choose **Reset authenticator app** (it is logged). Under Account > Security an admin can also switch on **Require an authenticator app for admin accounts**; it is off by default, so set up your own first. When it is on, an admin without an authenticator app is blocked from admin pages by the server (403 `totp_enrol_required`) until they enrol. Enabling an authenticator app signs out the user's other sessions. Keep `JWT_SECRET` constant: if it is rotated or lost, every authenticator user is locked out until you run `python3 main.py totp-reset <username> --yes` on the host (dry run without `--yes`).
+
+**Sign in with Jellyfin or Emby.** Set up the Jellyfin or Emby integration first (Admin > Integrations), then turn on **Let people sign in with Jellyfin** (or Emby) under Account > Security > Admin policy. A "Sign in with Jellyfin" button appears on the sign-in card; people type their Jellyfin username and password into the sign-in form and press it. The portal asks your configured server to check them and never keeps the password. The account is matched by the server's user id, not the name. The same choices as Plex apply for an account nobody has linked (refuse by default, or create a requester), people link under Account > Security with their Jellyfin login, and an admin can remove a link (`DELETE /api/v1/admin/users/{id}/media-link`). Linking asks for the person's portal password as well as their Jellyfin login. A link is tied to the server it was made on (its server id): if you point the integration at a different server, existing links stop working and people link again. The second step (authenticator app or emailed code) is always asked for. Use an `https://` server URL where you can: the password travels to that server.
+
+**Sign in with OIDC.** Works with any OpenID Connect provider that supports the authorization code flow (Authentik, Keycloak, Authelia, Google and similar). Under Account > Security > Admin policy, enter the provider's **issuer URL** (https only), the **client ID** and the **client secret**, and choose the button name. Enter the **redirect URI**: the full callback URL of this portal, for example `https://portal.example.com/api/v1/auth/oidc/callback` (https required; plain http only for localhost), and register that exact value at the provider. The portal sends only this value, never one taken from the request, and the sign-in button stays hidden until it is saved. Save, then turn on **Let people sign in with OIDC**. A "Sign in with <name>" button appears on the sign-in card only while it is on. The client secret is stored encrypted and is never shown again; leave it blank to keep it. People link their account under Account > Security (it asks for their portal password, then sends them to the provider). An account nobody has linked is refused by default, or you can let it create a requester account. Accounts match on the provider's subject id, never on an email or username, and a link stops working if you change the issuer (people link again). Authenticator-app and emailed-code users are always asked for their code after the provider sign-in. The provider must be reachable over https and must not redirect its discovery, token or key endpoints.
+
+**Sign in with Plex.** Set up the Plex integration first (Admin > Integrations). Then turn on **Let people sign in with Plex** under Account > Security > Admin policy. A "Sign in with Plex" button appears on the sign-in card. Choose what happens for a Plex account nobody has linked: refuse it (default; people sign in with their password once and press **Link my Plex account** under Account > Security), or create a requester account with the default permissions from the request policy. The Plex account must have access to your configured Plex server. Plex sign-in always asks for the same second step as a password sign-in: people with an authenticator app are asked for the app code, and people with emailed codes turned on get the emailed code. Tick **Ask for the authenticator app after a Plex sign-in too** to also refuse Plex sign-in for people who have neither. Users link and unlink under Account > Security with their portal password (accounts with no password cannot link); an admin can remove a link from the user's row (`DELETE /api/v1/admin/users/{id}/plex-link`). Accounts created by Plex have no password, so they cannot unlink.
 
 ## Permissions, approval and quotas
 
@@ -29,7 +35,7 @@ Each user has a set of permissions: add titles, auto-approve, manage requests, m
 
 ## Recovery codes
 
-Forgot Password and 2FA use one-time codes sent by email or SMS. Codes expire after 10 minutes and lock after 5 wrong guesses. Pending codes are held in memory, so a restart cancels them.
+Forgot Password and 2FA use one-time codes sent by email. A phone second factor has no SMS sender, so its codes are emailed to the account's email address too. Codes expire after 10 minutes and lock after 5 wrong guesses. Pending codes are held in memory, so a restart cancels them.
 
 ## Defaults that fail closed
 
@@ -43,4 +49,4 @@ The portal is not defended against being exposed to the internet without TLS. Te
 
 By default anyone signed in can add titles to Radarr or Sonarr without approval. Remove auto-approve from a user (or lower the default for new users) to put their requests in the approval queue.
 
-The full list of controls and what is out of scope is in the [threat model](../THREAT_MODEL.md). Report vulnerabilities through the repository's [security policy](https://github.com/ohallord/reelhouse/security/policy), not a public issue.
+The full list of controls and what is out of scope is in the [threat model](../THREAT_MODEL.md). Report vulnerabilities through the repository's [security policy](https://github.com/ohallord/cinebarn/security/policy), not a public issue.

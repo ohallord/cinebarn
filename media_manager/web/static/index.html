@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Reelhouse Web Portal</title>
+    <title>Cinebarn Web Portal</title>
     <link rel="icon" type="image/svg+xml" href="/static/img/logo.svg">
     <link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
     <link rel="manifest" href="/manifest.webmanifest">
@@ -12,7 +12,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Reelhouse">
+    <meta name="apple-mobile-web-app-title" content="Cinebarn">
     <link rel="stylesheet" href="/static/css/main.css?v=touch1">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,7 +31,7 @@
                         <rect x="8" y="53" width="48" height="3.5" rx="1.75"/>
                     </g>
                 </svg>
-                <span>Reelhouse</span>
+                <span>Cinebarn</span>
             </a>
             <form class="shelf-search" id="top-search">
                 <input id="top-search-input" class="search-input" type="search" placeholder="Find a title" aria-label="Find a title">
@@ -508,10 +508,155 @@
                                 <ul class="account-recovery-codes" id="account-recovery-codes"></ul>
                             </div>
                         </div>
+                        <div id="account-plex" hidden>
+                            <h4>Plex sign-in</h4>
+                            <p class="muted" id="account-plex-state"></p>
+                            <button type="button" class="btn btn-secondary" id="account-plex-link-open" hidden>Link my Plex account</button>
+                            <form id="account-plex-link-form" hidden>
+                                <label for="account-plex-link-password" class="auth-label">Portal password</label>
+                                <input type="password" id="account-plex-link-password" class="search-input" autocomplete="current-password" required>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary" id="account-plex-link">Link Plex</button>
+                                    <button type="button" class="btn btn-secondary" id="account-plex-link-cancel">Cancel</button>
+                                </div>
+                            </form>
+                            <form id="account-plex-unlink" hidden>
+                                <label for="account-plex-unlink-password" class="auth-label">Password</label>
+                                <input type="password" id="account-plex-unlink-password" class="search-input" autocomplete="current-password" required>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary">Unlink Plex</button>
+                                    <button type="button" class="btn btn-secondary" id="account-plex-unlink-cancel">Cancel</button>
+                                </div>
+                            </form>
+                            <button type="button" class="btn btn-secondary" id="account-plex-unlink-open" hidden>Unlink Plex account</button>
+                        </div>
+                        <div id="account-oidc" hidden>
+                            <h4 id="account-oidc-title">OIDC sign-in</h4>
+                            <p class="muted" id="account-oidc-state"></p>
+                            <button type="button" class="btn btn-secondary" id="account-oidc-link-open" hidden>Link my account</button>
+                            <form id="account-oidc-link" hidden>
+                                <label for="account-oidc-link-password" class="auth-label">Portal password</label>
+                                <input type="password" id="account-oidc-link-password" class="search-input" autocomplete="current-password" required>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary">Continue to provider</button>
+                                    <button type="button" class="btn btn-secondary" id="account-oidc-link-cancel">Cancel</button>
+                                </div>
+                            </form>
+                            <form id="account-oidc-unlink" hidden>
+                                <label for="account-oidc-unlink-password" class="auth-label">Portal password</label>
+                                <input type="password" id="account-oidc-unlink-password" class="search-input" autocomplete="current-password" required>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary">Unlink account</button>
+                                    <button type="button" class="btn btn-secondary" id="account-oidc-unlink-cancel">Cancel</button>
+                                </div>
+                            </form>
+                            <button type="button" class="btn btn-secondary" id="account-oidc-unlink-open" hidden>Unlink account</button>
+                        </div>
+                        <div id="account-jellyfin" hidden>
+                            <h4>Jellyfin sign-in</h4>
+                            <p class="muted" id="account-jellyfin-state"></p>
+                            <button type="button" class="btn btn-secondary" id="account-jellyfin-link-open" hidden>Link my Jellyfin account</button>
+                            <form id="account-jellyfin-link" hidden>
+                                <label for="account-jellyfin-link-username" class="auth-label">Jellyfin username</label>
+                                <input type="text" id="account-jellyfin-link-username" class="search-input" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+                                <label for="account-jellyfin-link-password" class="auth-label">Jellyfin password</label>
+                                <input type="password" id="account-jellyfin-link-password" class="search-input" autocomplete="off" required>
+                                <label for="account-jellyfin-link-portal-password" class="auth-label">Portal password</label>
+                                <input type="password" id="account-jellyfin-link-portal-password" class="search-input" autocomplete="current-password" required>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary">Link Jellyfin</button>
+                                    <button type="button" class="btn btn-secondary" id="account-jellyfin-link-cancel">Cancel</button>
+                                </div>
+                            </form>
+                            <form id="account-jellyfin-unlink" hidden>
+                                <label for="account-jellyfin-unlink-password" class="auth-label">Portal password</label>
+                                <input type="password" id="account-jellyfin-unlink-password" class="search-input" autocomplete="current-password" required>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary">Unlink Jellyfin</button>
+                                    <button type="button" class="btn btn-secondary" id="account-jellyfin-unlink-cancel">Cancel</button>
+                                </div>
+                            </form>
+                            <button type="button" class="btn btn-secondary" id="account-jellyfin-unlink-open" hidden>Unlink Jellyfin account</button>
+                        </div>
+                        <div id="account-emby" hidden>
+                            <h4>Emby sign-in</h4>
+                            <p class="muted" id="account-emby-state"></p>
+                            <button type="button" class="btn btn-secondary" id="account-emby-link-open" hidden>Link my Emby account</button>
+                            <form id="account-emby-link" hidden>
+                                <label for="account-emby-link-username" class="auth-label">Emby username</label>
+                                <input type="text" id="account-emby-link-username" class="search-input" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+                                <label for="account-emby-link-password" class="auth-label">Emby password</label>
+                                <input type="password" id="account-emby-link-password" class="search-input" autocomplete="off" required>
+                                <label for="account-emby-link-portal-password" class="auth-label">Portal password</label>
+                                <input type="password" id="account-emby-link-portal-password" class="search-input" autocomplete="current-password" required>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary">Link Emby</button>
+                                    <button type="button" class="btn btn-secondary" id="account-emby-link-cancel">Cancel</button>
+                                </div>
+                            </form>
+                            <form id="account-emby-unlink" hidden>
+                                <label for="account-emby-unlink-password" class="auth-label">Portal password</label>
+                                <input type="password" id="account-emby-unlink-password" class="search-input" autocomplete="current-password" required>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary">Unlink Emby</button>
+                                    <button type="button" class="btn btn-secondary" id="account-emby-unlink-cancel">Cancel</button>
+                                </div>
+                            </form>
+                            <button type="button" class="btn btn-secondary" id="account-emby-unlink-open" hidden>Unlink Emby account</button>
+                        </div>
                         <div id="account-totp-policy" hidden>
                             <h4>Admin policy</h4>
                             <label><input type="checkbox" id="account-require-totp"> Require an authenticator app for admin accounts</label>
                             <p class="muted">Off by default. Turn it on after you have set up your own.</p>
+                            <h4>Plex sign-in</h4>
+                            <label><input type="checkbox" id="account-plex-enabled"> Let people sign in with Plex</label>
+                            <label class="auth-label" for="account-plex-mode">When a Plex account is not linked yet</label>
+                            <select id="account-plex-mode" class="search-input">
+                                <option value="link_only">Refuse (people link their own account after signing in with a password)</option>
+                                <option value="auto_create">Create a requester account</option>
+                            </select>
+                            <h4>Jellyfin sign-in</h4>
+                            <label><input type="checkbox" id="account-jellyfin-enabled"> Let people sign in with Jellyfin</label>
+                            <label class="auth-label" for="account-jellyfin-mode">When a Jellyfin account is not linked yet</label>
+                            <select id="account-jellyfin-mode" class="search-input">
+                                <option value="link_only">Refuse (people link their own account after signing in with a password)</option>
+                                <option value="auto_create">Create a requester account</option>
+                            </select>
+                            <p class="muted">Needs the Jellyfin integration set up. People sign in with their Jellyfin username and password.</p>
+                            <h4>Emby sign-in</h4>
+                            <label><input type="checkbox" id="account-emby-enabled"> Let people sign in with Emby</label>
+                            <label class="auth-label" for="account-emby-mode">When a Emby account is not linked yet</label>
+                            <select id="account-emby-mode" class="search-input">
+                                <option value="link_only">Refuse (people link their own account after signing in with a password)</option>
+                                <option value="auto_create">Create a requester account</option>
+                            </select>
+                            <p class="muted">Needs the Emby integration set up. People sign in with their Emby username and password.</p>
+                            <h4>OIDC sign-in</h4>
+                            <form id="account-oidc-settings">
+                                <label class="auth-label" for="account-oidc-issuer">Issuer URL (https)</label>
+                                <input type="url" id="account-oidc-issuer" class="search-input" autocomplete="off" spellcheck="false" placeholder="https://auth.example.com/application/o/reelhouse/" required>
+                                <label class="auth-label" for="account-oidc-client-id">Client ID</label>
+                                <input type="text" id="account-oidc-client-id" class="search-input" autocomplete="off" spellcheck="false" required>
+                                <label class="auth-label" for="account-oidc-client-secret">Client secret</label>
+                                <input type="password" id="account-oidc-client-secret" class="search-input" autocomplete="new-password">
+                                <label class="auth-label" for="account-oidc-display-name">Button name</label>
+                                <input type="text" id="account-oidc-display-name" class="search-input" maxlength="32" autocomplete="off" placeholder="OIDC">
+                                <label class="auth-label" for="account-oidc-redirect">Redirect URI (register this exact value at the provider)</label>
+                                <input type="url" id="account-oidc-redirect" class="search-input" autocomplete="off" spellcheck="false" placeholder="https://portal.example.com/api/v1/auth/oidc/callback" required>
+                                <p class="muted">The full callback URL of this portal, ending in /api/v1/auth/oidc/callback. It is the only redirect URI ever sent to the provider; sign-in stays off until it is saved.</p>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary">Save OIDC provider</button>
+                                </div>
+                            </form>
+                            <label><input type="checkbox" id="account-oidc-enabled"> Let people sign in with OIDC</label>
+                            <label class="auth-label" for="account-oidc-mode">When an OIDC account is not linked yet</label>
+                            <select id="account-oidc-mode" class="search-input">
+                                <option value="link_only">Refuse (people link their own account after signing in with a password)</option>
+                                <option value="auto_create">Create a requester account</option>
+                            </select>
+                            <p class="muted">Save the provider first. Accounts are matched on the provider's subject id, never on an email or username.</p>
+                            <label><input type="checkbox" id="account-require-totp-external"> Ask for the authenticator app after a Plex, Jellyfin, Emby or OIDC sign-in too</label>
+                            <p class="muted">Needs the Plex integration set up. People without an authenticator app cannot use Plex, Jellyfin, Emby or OIDC sign-in while the last option is on.</p>
                         </div>
                     </div>
                 </div>
@@ -534,7 +679,7 @@
                             <li><a href="#help/discover">Calendar, Coming Soon, Trending</a></li>
                             <li><a href="#help/library">Library &amp; duplicates</a></li>
                             <li><a href="#help/account">Sign-in, theme, password</a></li>
-                            <li><a href="#help/install">Install Reelhouse</a></li>
+                            <li><a href="#help/install">Install Cinebarn</a></li>
                         </ul>
                     </nav>
 
@@ -594,7 +739,7 @@
                     </article>
 
                     <article id="help-install" class="section-card help-article">
-                        <h3>Install Reelhouse</h3>
+                        <h3>Install Cinebarn</h3>
                         <ul>
                             <li><strong>iPhone / iPad (Safari):</strong> tap Share, then <strong>Add to Home Screen</strong>.</li>
                             <li><strong>Android (Chrome):</strong> open the browser menu, then <strong>Install app</strong>.</li>
@@ -714,7 +859,7 @@
     <div class="modal-backdrop" id="auth-modal" style="display: flex;">
         <div class="modal-card auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
             <img class="auth-logo" src="/static/img/logo.svg" alt="" width="56" height="56">
-            <p class="auth-wordmark">Reelhouse</p>
+            <p class="auth-wordmark">Cinebarn</p>
             <h3 id="auth-title" class="auth-title">Sign in</h3>
             <form id="login-form">
                 <div class="form-group mb-2">
@@ -734,6 +879,10 @@
                 <div class="form-actions" style="display: flex; gap: 0.5rem; flex-direction: column;">
                     <button type="submit" class="btn btn-primary">Login with Password</button>
                     <button type="button" id="passkey-login-btn" class="btn btn-secondary">🔑 Sign in with Passkey</button>
+                    <button type="button" id="plex-login-btn" class="btn btn-secondary" hidden>Sign in with Plex</button>
+                    <button type="button" id="jellyfin-login-btn" class="btn btn-secondary" hidden>Sign in with Jellyfin</button>
+                    <button type="button" id="emby-login-btn" class="btn btn-secondary" hidden>Sign in with Emby</button>
+                    <button type="button" id="oidc-login-btn" class="btn btn-secondary" hidden>Sign in with OIDC</button>
                 </div>
             </form>
             <form id="login-2fa-step" hidden>
@@ -756,9 +905,9 @@
 
     <script src="/static/js/utils.js?v=touch1"></script>
     <script src="/static/js/theme.js?v=10.4"></script>
-    <script src="/static/js/auth.js?v=totp1"></script>
+    <script src="/static/js/auth.js?v=media1"></script>
     <script src="/static/js/more.js?v=nav1"></script>
-    <script src="/static/js/account.js?v=totp1"></script>
+    <script src="/static/js/account.js?v=media1"></script>
     <script src="/static/js/inventory.js?v=touch1"></script>
     <script src="/static/js/duplicates.js?v=touch1"></script>
     <script src="/static/js/cleanup_wizard.js?v=touch1"></script>
@@ -873,10 +1022,10 @@
             }
             if (window.closeAccountMenu) window.closeAccountMenu();
 
-            const label = titles[viewId] || 'Reelhouse';
+            const label = titles[viewId] || 'Cinebarn';
             const pageTitle = document.getElementById('page-title');
             if (pageTitle) pageTitle.textContent = label;
-            document.title = label + ' · Reelhouse';
+            document.title = label + ' · Cinebarn';
 
             const rescanBtn = document.getElementById('rescan-btn');
             const isAdminUser = !!(window.currentUser && window.currentUser.role === 'admin');

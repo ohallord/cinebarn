@@ -1,20 +1,20 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/header-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/brand/header-light.png">
-  <img src="docs/brand/header-light.png" alt="Reelhouse: requests, library and cleanup in one place" width="960">
+  <img src="docs/brand/header-light.png" alt="Cinebarn: requests, library and cleanup in one place" width="960">
 </picture>
 
-# Reelhouse: self-hosted library manager for Radarr, Sonarr, Plex, Jellyfin, Emby
+# Cinebarn: self-hosted library manager for Radarr, Sonarr, Plex, Jellyfin, Emby
 
-[![CI](https://github.com/ohallord/reelhouse/actions/workflows/ci.yml/badge.svg)](https://github.com/ohallord/reelhouse/actions/workflows/ci.yml)
-[![Docs](https://github.com/ohallord/reelhouse/actions/workflows/docs.yml/badge.svg)](https://ohallord.github.io/reelhouse/)
+[![CI](https://github.com/ohallord/cinebarn/actions/workflows/ci.yml/badge.svg)](https://github.com/ohallord/cinebarn/actions/workflows/ci.yml)
+[![Docs](https://github.com/ohallord/cinebarn/actions/workflows/docs.yml/badge.svg)](https://ohallord.github.io/cinebarn/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Reelhouse is a self-hosted web portal that inventories a movie and TV library, ranks duplicate files by quality, moves finished downloads with a verified copy, and lets family and friends search and request titles through Radarr and Sonarr. It has a FastAPI backend, a plain JavaScript single-page app, and SQLite or Postgres for storage.
+Cinebarn is a self-hosted web portal that inventories a movie and TV library, ranks duplicate files by quality, moves finished downloads with a verified copy, and lets family and friends search and request titles through Radarr and Sonarr. It has a FastAPI backend, a plain JavaScript single-page app, and SQLite or Postgres for storage.
 
-Reelhouse (formerly Media Manager) keeps the same code, settings and API. Only the name, logo and look changed.
+Cinebarn (formerly Reelhouse, and before that Media Manager) keeps the same code, settings and API. Only the name, logo and look changed.
 
-Documentation: **[ohallord.github.io/reelhouse](https://ohallord.github.io/reelhouse/)**. Start with the [quick start](https://ohallord.github.io/reelhouse/getting-started/), or see how it [compares with Seerr, Tautulli and Maintainerr](https://ohallord.github.io/reelhouse/user-guide/comparison/).
+Documentation: **[ohallord.github.io/cinebarn](https://ohallord.github.io/cinebarn/)**. Start with the [quick start](https://ohallord.github.io/cinebarn/getting-started/), or see how it [compares with Seerr, Tautulli and Maintainerr](https://ohallord.github.io/cinebarn/user-guide/comparison/).
 
 ## Why use it
 
@@ -138,8 +138,8 @@ H.265 worker run on the host and talk to the portal over HTTP.
 You need Python 3.11 or newer, ffmpeg, and git. Run the setup script from a clone:
 
 ```bash
-git clone https://github.com/ohallord/reelhouse.git
-cd reelhouse
+git clone https://github.com/ohallord/cinebarn.git
+cd cinebarn
 ./setup.sh
 ```
 
@@ -244,10 +244,10 @@ CI runs the same commands on every push and fails below 90% line coverage.
 
 ## Getting help
 
-- Questions and ideas: ask in [Discussions](https://github.com/ohallord/reelhouse/discussions).
+- Questions and ideas: ask in [Discussions](https://github.com/ohallord/cinebarn/discussions).
 - Bug reports and feature requests: open an issue and pick a template.
 - Code changes: read [CONTRIBUTING.md](CONTRIBUTING.md) first.
-- Security problems: don't open a public issue. Follow the [security policy](https://github.com/ohallord/reelhouse/security/policy).
+- Security problems: don't open a public issue. Follow the [security policy](https://github.com/ohallord/cinebarn/security/policy).
 - Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) applies everywhere in the project.
 - Who decides, and how: [GOVERNANCE.md](GOVERNANCE.md). What's next: [ROADMAP.md](ROADMAP.md).
 - What the security model covers: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
@@ -267,7 +267,7 @@ system is richer than mine today.
 
 ## Legal use
 
-Reelhouse is for organizing media you have the right to keep, such as discs
+Cinebarn is for organizing media you have the right to keep, such as discs
 you own or shows you recorded. It doesn't host or index content, and it isn't
 meant for piracy. Follow the copyright law where you live.
 

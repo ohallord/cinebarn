@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://ohallord.github.io/reelhouse/sitemap.xml
+Sitemap: https://ohallord.github.io/cinebarn/sitemap.xml

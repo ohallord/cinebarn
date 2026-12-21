@@ -1,6 +1,6 @@
 ---
 title: Verified file mover
-description: How the Reelhouse watcher copies finished downloads into the library, checks the copy, and only then truncates the source. Setup, log markers and failure behaviour.
+description: How the Cinebarn watcher copies finished downloads into the library, checks the copy, and only then truncates the source. Setup, log markers and failure behaviour.
 ---
 
 # Verified file mover

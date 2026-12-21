@@ -1,6 +1,6 @@
 ---
 title: Quick start
-description: Install Reelhouse from a clone or Docker, sign in, connect Radarr and Sonarr, and run your first library scan.
+description: Install Cinebarn from a clone or Docker, sign in, connect Radarr and Sonarr, and run your first library scan.
 ---
 
 # Quick start
@@ -15,8 +15,8 @@ This page gets a working portal on `http://localhost:8088`. [Installation](INSTA
 ## Option 1: from a clone
 
 ```bash
-git clone https://github.com/ohallord/reelhouse.git
-cd reelhouse
+git clone https://github.com/ohallord/cinebarn.git
+cd cinebarn
 ./setup.sh
 ```
 

@@ -1,6 +1,6 @@
 ---
 title: Requests and discovery
-description: Request movies and TV shows in Reelhouse, follow their status, and discover upcoming and trending titles with Coming Soon, Trending and Calendar.
+description: Request movies and TV shows in Cinebarn, follow their status, and discover upcoming and trending titles with Coming Soon, Trending and Calendar.
 ---
 
 # Requests and discovery

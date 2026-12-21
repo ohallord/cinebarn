@@ -1,10 +1,10 @@
-site_name: Reelhouse
+site_name: Cinebarn
 site_description: Self-hosted media library manager for Radarr, Sonarr, Plex, Jellyfin and Emby. Duplicate ranking, a verified file mover, requests, and GPU H.265 migration.
-site_url: https://ohallord.github.io/reelhouse/
-repo_url: https://github.com/ohallord/reelhouse
-repo_name: reelhouse
+site_url: https://ohallord.github.io/cinebarn/
+repo_url: https://github.com/ohallord/cinebarn
+repo_name: cinebarn
 edit_uri: edit/main/docs/
-copyright: MIT licensed. Reelhouse does not host or index content.
+copyright: MIT licensed. Cinebarn does not host or index content.
 
 theme:
   name: material
@@ -60,8 +60,8 @@ markdown_extensions:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/ohallord/reelhouse
-      name: Reelhouse on GitHub
+      link: https://github.com/ohallord/cinebarn
+      name: Cinebarn on GitHub
 
 nav:
   - Home: index.md

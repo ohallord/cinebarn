@@ -1,17 +1,17 @@
 ---
-title: Reelhouse, a self-hosted media library manager
+title: Cinebarn, a self-hosted media library manager
 description: Self-hosted web portal for Radarr, Sonarr, Plex, Jellyfin and Emby libraries. Ranks duplicates, moves downloads with a verified copy, takes requests, and migrates H.265 on an NVIDIA GPU.
 ---
 
-<p align="center"><img src="assets/logo.svg" width="96" alt="Reelhouse logo: a house on a shelf line, with a film reel in the gable and a play symbol for a door"></p>
+<p align="center"><img src="assets/logo.svg" width="96" alt="Cinebarn logo: a house on a shelf line, with a film reel in the gable and a play symbol for a door"></p>
 
-# Reelhouse
+# Cinebarn
 
-Reelhouse is a self-hosted web portal that inventories a movie and TV library, ranks duplicate files by quality, moves finished downloads with a verified copy, and gives family and friends one place to search and request titles. It sits on top of Radarr, Sonarr, SABnzbd, and Plex, Emby or Jellyfin. It does not replace them.
+Cinebarn is a self-hosted web portal that inventories a movie and TV library, ranks duplicate files by quality, moves finished downloads with a verified copy, and gives family and friends one place to search and request titles. It sits on top of Radarr, Sonarr, SABnzbd, and Plex, Emby or Jellyfin. It does not replace them.
 
 It has a FastAPI backend, a plain JavaScript single-page app, and SQLite or Postgres for storage. The code is MIT licensed.
 
-## Why Reelhouse
+## Why Cinebarn
 
 - One search box covers your own library and Radarr/Sonarr, so you see what you own before you add anything.
 - Duplicate copies of a title are ranked by a quality score and the best copy is marked. Delete-Worse has a dry run and never removes a file that holds more than one episode.
@@ -62,4 +62,4 @@ These come from a demo library of public-domain films and made-up shows.
 
 ## Legal use
 
-Reelhouse organizes media you have the right to keep, such as discs you own or shows you recorded. It does not host or index content, and it is not meant for piracy.
+Cinebarn organizes media you have the right to keep, such as discs you own or shows you recorded. It does not host or index content, and it is not meant for piracy.
