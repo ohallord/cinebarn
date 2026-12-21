@@ -1,6 +1,6 @@
 ---
 title: Cinebarn, a self-hosted media library manager
-description: Self-hosted web portal for Radarr, Sonarr, Plex, Jellyfin and Emby libraries. Ranks duplicates, moves downloads with a verified copy, takes requests, and migrates H.265 on an NVIDIA GPU.
+description: Self-hosted web portal for Radarr, Sonarr, Plex, Jellyfin and Emby libraries. Ranks duplicates, moves downloads with a verified copy, takes requests, and migrates H.265 with a host GPU worker.
 ---
 
 <p align="center"><img src="assets/logo.svg" width="96" alt="Cinebarn logo: a house on a shelf line, with a film reel in the gable and a play symbol for a door"></p>

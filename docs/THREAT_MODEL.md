@@ -37,7 +37,7 @@ This document covers what Cinebarn protects, who it trusts, and what it does not
 - A portal exposed to the internet without TLS. Put it behind HTTPS. See [docs/INSTALL.md](INSTALL.md) for the Helm ingress TLS settings.
 - Someone with shell access to the host, the database file, or `.env`.
 - A compromised Radarr, Sonarr, or media server account. Cinebarn acts on what those services report.
-- Pending one-time codes are held in memory, so a restart cancels them. That is by design, not a vulnerability.
+- Pending one-time codes live in the database (`auth_challenges`) so any replica can verify them. They expire after 10 minutes and lock after 5 wrong guesses. A restart does not cancel a still-valid code.
 
 ## Incident response
 

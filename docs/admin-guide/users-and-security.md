@@ -35,7 +35,7 @@ Each user has a set of permissions: add titles, auto-approve, manage requests, m
 
 ## Recovery codes
 
-Forgot Password and 2FA use one-time codes sent by email. A phone second factor has no SMS sender, so its codes are emailed to the account's email address too. Codes expire after 10 minutes and lock after 5 wrong guesses. Pending codes are held in memory, so a restart cancels them.
+Forgot Password and 2FA use one-time codes sent by email. A phone second factor has no SMS sender, so its codes are emailed to the account's email address too. Codes expire after 10 minutes and lock after 5 wrong guesses. Pending codes are stored in the database (`auth_challenges`), so a restart does not cancel them, and a code issued by one portal replica verifies on another. Every replica must share `JWT_SECRET`.
 
 ## Defaults that fail closed
 

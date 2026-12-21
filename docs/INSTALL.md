@@ -140,9 +140,10 @@ There are three long-running pieces:
   completed downloads into your library. Only relevant if you use it for
   that; skip it if you just want the web portal (inventory browsing,
   duplicate detection, Radarr/Sonarr/SABnzbd dashboards, etc.).
-- **H.265 transcoder** (`main.py transcode-worker`) - host NVIDIA encode
-  worker. It talks to the portal over HTTP and does not open the database.
-  See [H.265 transcode worker](#h265-transcode-worker-host-nvidia-gpu).
+- **H.265 transcoder** (`main.py transcode-worker`) - host GPU encode
+  worker (NVENC by default; QSV, VAAPI or software via `TRANSCODE_ENCODER`).
+  It talks to the portal over HTTP and does not open the database.
+  See [H.265 transcode worker](#h265-transcode-worker-host-gpu).
 
 Install the watcher as a systemd service:
 ```bash
