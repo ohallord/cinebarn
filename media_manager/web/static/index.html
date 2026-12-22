@@ -1015,10 +1015,12 @@
             if (findNav) findNav.hidden = findViews.indexOf(viewId) === -1;
             if (adminNav) {
                 // Phones show the grouped chips on admin pages (and Approvals for admins); desktop opens them from the Admin menu.
-                adminNav.hidden = !(adminViews.indexOf(viewId) !== -1 || (viewId === 'requests-admin' && window.isAdminUser && window.isAdminUser()));
-                adminNav.classList.remove('open');
+                // On desktop the rail auto-opens when landing on an admin page so it is always reachable.
+                const showAdmin = adminViews.indexOf(viewId) !== -1 || (viewId === 'requests-admin' && window.isAdminUser && window.isAdminUser());
+                adminNav.hidden = !showAdmin;
+                adminNav.classList.toggle('open', showAdmin);
                 const adminLink = document.getElementById('nav-admin');
-                if (adminLink) adminLink.setAttribute('aria-expanded', 'false');
+                if (adminLink) adminLink.setAttribute('aria-expanded', showAdmin ? 'true' : 'false');
             }
             if (window.closeAccountMenu) window.closeAccountMenu();
 

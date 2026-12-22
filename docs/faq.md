@@ -17,9 +17,9 @@ No. It reads from them and adds to them. It does not stream media.
 
 Plex, Emby and Jellyfin, for play counts and for the "someone is watching" check before an H.265 swap. You can connect any combination.
 
-## Do I need a GPU?
+## Do I need an NVIDIA GPU?
 
-Only for H.265 migration. The library, search, duplicates, requests and the mover run without one. The default H.265 path is NVIDIA NVENC. On a host without NVIDIA, `TRANSCODE_ENCODER=auto` tries Intel QSV, then VAAPI. Software x265 is available with `TRANSCODE_ENCODER=software` and is slow. See [H.265 migration](admin-guide/h265-migration.md).
+Only for H.265 migration. The library, search, duplicates, requests and the mover run without one.
 
 ## Can it delete my files?
 
