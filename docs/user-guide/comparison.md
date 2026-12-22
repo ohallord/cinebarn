@@ -15,20 +15,20 @@ Facts about other projects come from their READMEs and docs, checked in December
 | --- | --- | --- | --- | --- | --- |
 | Main job | Library inventory, duplicates, mover, requests, H.265 | Request and discovery manager | Plex monitoring, history and notifications | Rule-based library cleanup | Automated TV (Sonarr) and movie (Radarr) collection management |
 | Media servers | Plex, Emby, Jellyfin (play counts) | Jellyfin, Plex, Emby | Plex only | Plex, Jellyfin, Emby | Kodi and Plex integration per their READMEs |
-| Request workflow | Per-user permissions, optional approval queue and quotas (API only for now) | Requests with an approval UI and permissions | No | No | No multi-user request workflow listed |
+| Request workflow | Per-user permissions, optional approval queue and quotas, with an Approvals page and permission editing in the admin UI | Requests with an approval UI and permissions | No | No | No multi-user request workflow listed |
 | Duplicate ranking of files you own | Yes, quality score and Delete-Worse | Not listed | Not listed | Not listed | Quality upgrades per profile. Radarr keeps one version per movie |
 | Moves and files downloads | Yes, copy, verify size, then truncate source | No | No | No | Handled by the arr and its download client |
 | Cleanup of unwatched titles | Wizard suggests. An admin confirms every deletion | No | No | Automated after a grace period | No |
-| Re-encode to H.265 | Yes, NVIDIA GPU worker | No | No | No | No |
+| Re-encode to H.265 | Yes, host worker (NVENC by default; QSV, VAAPI or software via `TRANSCODE_ENCODER`) | No | No | No | No |
 | License | MIT | MIT | GPL v3 | MIT | GPL v3 |
 
 ## Seerr (Overseerr and Jellyseerr)
 
 Seerr describes itself as an open-source media request and discovery manager for Jellyfin, Plex and Emby. Its README lists user import and management, Sonarr and Radarr integration, a library scan, per-season or per-movie requests, a request approval UI, a granular permission system, notification agents, and watchlisting and blocklisting. Overseerr's repository states that Seerr supersedes it as a project merging Overseerr and Jellyseerr, and the Overseerr repository is archived.
 
-Where Cinebarn differs: its approval queue, permissions and quotas are simpler and, for now, managed through the API, and by default every signed-in user can add a title straight to Radarr or Sonarr. It adds a file-level inventory, duplicate ranking, a verified mover, playback-based cleanup and H.265 migration, none of which Seerr's README lists.
+Where Cinebarn differs: its approval queue, permissions and quotas are simpler. Admins edit them on Users, and anyone with manage-requests uses the Approvals page. By default every signed-in user can add a title straight to Radarr or Sonarr. It adds a file-level inventory, duplicate ranking, a verified mover, playback-based cleanup and H.265 migration, none of which Seerr's README lists.
 
-Pick Seerr if you need request approval, per-user permissions, or notification agents. The two can run together.
+Pick Seerr if you need notification agents or a more granular request permission model. The two can run together.
 
 ## Tautulli
 
@@ -62,5 +62,4 @@ Where Cinebarn differs: it works across servers. If you run Plex and Jellyfin si
 
 - It does not download anything. Radarr, Sonarr and your download client do that.
 - It does not stream media or replace a media server.
-- Its approval queue and permission editing have no admin UI yet.
-- H.265 conversion needs an NVIDIA GPU for the supported path.
+- H.265 conversion uses a host worker. The default `auto` path is NVENC on an NVIDIA GPU; Intel QSV, VAAPI and software x265 are available through `TRANSCODE_ENCODER`. QSV and VAAPI have been tested only against a fake ffmpeg. See [H.265 migration](../admin-guide/h265-migration.md).

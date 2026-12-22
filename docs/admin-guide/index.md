@@ -5,13 +5,14 @@ description: Run Cinebarn day to day. Connect services, set paths, manage users,
 
 # Admin guide
 
-The Admin menu opens Setup, Paths, Users, Playback, Downloads, Duplicates, Cleanup, H.265 and Logs.
+The Admin menu opens Setup, Paths, Users, Approvals, Playback, Downloads, Duplicates, Cleanup, H.265 and Logs. Approvals is also visible to anyone with the manage-requests permission.
 
 | Page | Use it to |
 | --- | --- |
 | Setup | [Connect services](connecting-services.md) |
 | Paths | Choose the folders the scanner walks |
-| Users | Create accounts, force password resets, see last logins |
+| Users | Create accounts, edit permissions and quotas, force password resets, see last logins |
+| Approvals | Approve or decline pending requests ([users and security](users-and-security.md#approving-requests-and-editing-permissions-in-the-ui)) |
 | Playback | Read play counts for every movie and series |
 | Downloads | See the Radarr/Sonarr queue next to SABnzbd and Syncthing |
 | Duplicates | [Review ranked duplicate groups](duplicates-and-cleanup.md) |

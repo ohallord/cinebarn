@@ -83,10 +83,12 @@ gets one email (if SMTP is set up), and can turn that off on the same page.
 
 ### GPU H.265 migration
 
-A host worker re-encodes H.264 and XviD files to HEVC on an NVIDIA GPU with
-`hevc_nvenc`. It starts with a dry-run savings report, then a hand-picked
-pilot, then the whole library largest-savings-first. The original is kept for
-a configurable number of days after each swap.
+A host worker re-encodes H.264 and XviD files to HEVC. The default encoder is
+NVIDIA NVENC (`hevc_nvenc`). On a host without NVIDIA, `TRANSCODE_ENCODER=auto`
+tries Intel QSV, then VAAPI; `software` (x265) is opt-in and slow. It starts
+with a dry-run savings report, then a hand-picked pilot, then the whole library
+largest-savings-first. The original is kept for a configurable number of days
+after each swap.
 
 ## Screenshots
 
@@ -259,11 +261,11 @@ than I planned: a mover, duplicate ranking, requests, cleanup and H.265
 migration. I'm not sure all of it needs to be in one app. If I started over,
 I'd decide which parts earn their place and make the rest switchable, so
 someone who only wants the library and search isn't carrying the GPU worker and
-the watcher. Three limits bother me most. It supports only one portal replica
-on SQLite (several need Postgres), the H.265 path needs an NVIDIA GPU, and the permissions, approval
-queue and request quotas are API-only for now, with no admin screen yet. By
-default every signed-in user can still add a title directly. Seerr's permission
-system is richer than mine today.
+the watcher. H.265, cleanup, playback and downloads can already be switched off.
+Two limits still bother me. It supports only one portal replica on SQLite
+(several need Postgres). By default every signed-in user can still add a title
+directly. Seerr's permission system is richer than mine today. Approvals and
+permission editing are on the Approvals and Users pages.
 
 ## Legal use
 

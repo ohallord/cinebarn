@@ -6,6 +6,7 @@ User-visible changes to Cinebarn should be recorded here. The layout follows [Ke
 
 ### Changed
 
+- Docs now match shipped behaviour: Approvals and permission editing are in the UI, H.265 can use NVENC, QSV, VAAPI or software, and pending 2FA codes are stored in the database.
 - Renamed the project from Media Manager to Reelhouse, with a new logo, icons, and accessible light and dark colours. The repository moved to `github.com/ohallord/reelhouse`; GitHub redirects the old repository URL, but the old docs URL does not redirect.
 - Filled in the response-time target (CONTRIBUTING), the backup-admin note (GOVERNANCE), and the vision and plans (ROADMAP).
 
