@@ -258,7 +258,7 @@ async def test_integration_connection(
         healthy = await client.get_status()
         return {"healthy": healthy, "service": "tmdb"}
     elif service_name == "email":
-        from media_manager.web.services.email import parse_smtp_config, smtp_connect
+        from media_manager.web.services.email import parse_smtp_config, smtp_connect, smtp_login
 
         smtp_cfg = parse_smtp_config(req.api_url)
         if not smtp_cfg:
@@ -266,13 +266,15 @@ async def test_integration_connection(
         try:
             def connect_smtp():
                 server = smtp_connect(smtp_cfg, timeout=5)
-                if req.api_key:
-                    server.login(smtp_cfg.sender, req.api_key)
+                sent = not req.api_key or smtp_login(server, smtp_cfg, req.api_key)
                 server.quit()
-                return True
+                return sent
 
             loop = asyncio.get_event_loop()
             healthy = await loop.run_in_executor(None, connect_smtp)
+            if not healthy:
+                return {"healthy": False, "service": "email",
+                        "error": "Enable TLS: the password is not sent over an unencrypted connection"}
             return {"healthy": healthy, "service": "email"}
         except Exception:
             logger.warning("SMTP connection test failed", exc_info=True)
@@ -286,7 +288,7 @@ class DirectoryCreate(BaseModel):
 @router.get("/directories")
 async def list_monitored_directories(
     db: AsyncSession = Depends(get_async_db),
-    user: User = Depends(get_current_active_user)
+    user: User = Depends(get_admin_user)
 ):
     import shutil
     def get_disk_space(path: str):
@@ -430,6 +432,7 @@ from media_manager.web.api.integrations_downloads import (  # noqa: E402,F401
 )
 from media_manager.web.api.integrations_requests import (  # noqa: E402,F401
     _get_request_user_mappings,
+    redact_requesters,
     get_my_requests,
 )
 from media_manager.web.api.integrations_discover import (  # noqa: E402,F401

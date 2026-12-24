@@ -11,7 +11,21 @@ from media_manager.models import MediaItem, FileMoveLog
 
 logger = logging.getLogger(__name__)
 
-def move_if_better(src_path: str, dest_dir: str, media_type: str = None) -> bool:
+def _unsafe_source(src_path: str, source_root: str = None) -> bool:
+    """A source that is a symlink, or resolves outside the watched folder, would make
+    us copy and then truncate a file that was never downloaded."""
+    if os.path.islink(src_path):
+        return True
+    if not source_root:
+        return False
+    return not os.path.realpath(src_path).startswith(os.path.join(os.path.realpath(source_root), ""))
+
+
+def _truncate_no_follow(path: str) -> None:
+    os.close(os.open(path, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW))
+
+
+def move_if_better(src_path: str, dest_dir: str, media_type: str = None, source_root: str = None) -> bool:
     """
     Checks if a new file is better than existing versions, copies it, verifies file size,
     records an audit log in PostgreSQL file_move_logs, and truncates the source file.
@@ -20,6 +34,10 @@ def move_if_better(src_path: str, dest_dir: str, media_type: str = None) -> bool
     try:
         if not os.path.exists(src_path):
             logger.error(f"Source file {src_path} does not exist.")
+            return False
+
+        if _unsafe_source(src_path, source_root):
+            logger.warning(f"[SKIPPED_SYMLINK] {src_path} is a link or resolves outside the watched folder; not touched.")
             return False
 
         new_metadata = get_video_metadata(src_path)
@@ -112,8 +130,7 @@ def move_if_better(src_path: str, dest_dir: str, media_type: str = None) -> bool
             logger.info(f"[COPY_VERIFIED] Verified copy at {dest_path} ({src_size} bytes)")
 
             # Truncate source file safely
-            with open(src_path, 'w') as f:
-                pass
+            _truncate_no_follow(src_path)
             logger.info(f"[SOURCE_TRUNCATED] Safely truncated source: {src_path}")
 
             # Add successful audit log
@@ -199,6 +216,9 @@ def _find_tv_existing(session, src_path: str, title: str, season: int, episode: 
             return best_existing, os.path.dirname(item.path)
     show_dir = _find_show_dir_on_disk(dest_dir, key)
     if not show_dir:
-        safe = series.replace(os.sep, " ").strip() or title
+        safe = series.replace(os.sep, " ").strip() or (title or "").replace(os.sep, " ").strip()
         show_dir = os.path.join(dest_dir, safe)
+        # "." or ".." from a crafted filename would put the file outside the show folders.
+        if safe in ("", ".", ".."):
+            raise ValueError(f"Unusable series name {safe!r} in {src_path}")
     return best_existing, os.path.join(show_dir, f"Season {season}")

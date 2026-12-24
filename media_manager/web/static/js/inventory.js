@@ -195,8 +195,8 @@ function paintInventoryMeta(metaElem, meta) {
     if (meta.rating) {
         badgeHtml += `<span style="color: #f1c40f; font-weight: bold; font-size: 0.8rem; margin-right: 6px;">⭐ ${escapeHtml(meta.rating)}/10</span> `;
     }
-    if (meta.trailer_url) {
-        badgeHtml += `<a href="${escapeHtml(meta.trailer_url)}" target="_blank" rel="noopener noreferrer" class="trailer-link">▶ Trailer</a> `;
+    if (safeHttpUrl(meta.trailer_url)) {
+        badgeHtml += `<a href="${safeHttpUrl(meta.trailer_url)}" target="_blank" rel="noopener noreferrer" class="trailer-link">▶ Trailer</a> `;
     }
     if (meta.genres && meta.genres.length > 0) {
         badgeHtml += meta.genres.slice(0, 2).map(g => `<span class="genre-badge">${escapeHtml(g)}</span>`).join('');
@@ -296,8 +296,8 @@ async function loadCardArtwork(itemId, title, mediaType, path) {
                 if (meta.rating) {
                     badgeHtml += `<span style="color: #f1c40f; font-weight: bold; font-size: 0.8rem; margin-right: 6px;">⭐ ${escapeHtml(meta.rating)}/10</span> `;
                 }
-                if (meta.trailer_url) {
-                    badgeHtml += `<a href="${meta.trailer_url}" target="_blank" rel="noopener noreferrer" style="color: var(--text-secondary); font-weight: 600; text-decoration: none; border: 1px solid var(--border-color); border-radius: 999px; padding: 1px 8px; font-size: 0.7rem; margin-right: 6px;">▶ Trailer</a> `;
+                if (safeHttpUrl(meta.trailer_url)) {
+                    badgeHtml += `<a href="${safeHttpUrl(meta.trailer_url)}" target="_blank" rel="noopener noreferrer" style="color: var(--text-secondary); font-weight: 600; text-decoration: none; border: 1px solid var(--border-color); border-radius: 999px; padding: 1px 8px; font-size: 0.7rem; margin-right: 6px;">▶ Trailer</a> `;
                 }
                 if (meta.genres && meta.genres.length > 0) {
                     badgeHtml += meta.genres.slice(0, 2).map(g => `<span style="font-size: 0.7rem; background: rgba(255,255,255,0.1); color: var(--text-secondary); padding: 1px 5px; border-radius: 3px; margin-right: 3px;">${escapeHtml(g)}</span>`).join('');
@@ -524,8 +524,8 @@ async function loadTVShowArtwork(showIdx, showTitle) {
                     const year = meta.release_date.split('-')[0];
                     badgeHtml += `<span style="font-size: 0.8rem; color: var(--text-secondary); margin-right: 8px;">📅 ${year}${meta.status ? ' (' + meta.status + ')' : ''}</span> `;
                 }
-                if (meta.trailer_url) {
-                    badgeHtml += `<a href="${meta.trailer_url}" target="_blank" rel="noopener noreferrer" style="color: var(--text-secondary); font-weight: 600; text-decoration: none; border: 1px solid var(--border-color); border-radius: 999px; padding: 1px 10px; font-size: 0.75rem; margin-right: 8px;">▶ Watch Trailer</a> `;
+                if (safeHttpUrl(meta.trailer_url)) {
+                    badgeHtml += `<a href="${safeHttpUrl(meta.trailer_url)}" target="_blank" rel="noopener noreferrer" style="color: var(--text-secondary); font-weight: 600; text-decoration: none; border: 1px solid var(--border-color); border-radius: 999px; padding: 1px 10px; font-size: 0.75rem; margin-right: 8px;">▶ Watch Trailer</a> `;
                 }
                 if (meta.genres && meta.genres.length > 0) {
                     badgeHtml += meta.genres.map(g => `<span class="genre-badge" style="margin-right: 4px;">${escapeHtml(g)}</span>`).join('');

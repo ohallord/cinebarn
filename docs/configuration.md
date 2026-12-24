@@ -22,8 +22,6 @@ Only `INITIAL_ADMIN_PASSWORD` is needed for a working local instance. Everything
 | `COOKIE_SECURE` | `auto` | `auto` marks the cookie `Secure` over HTTPS; `true` and `false` force it |
 | `JWT_EXPIRATION_HOURS` | `720` | Session lifetime |
 | `PLAYBACK_SYNC_INTERVAL_HOURS` | `6` | How often play counts sync |
-| `LOG_RETENTION_DAYS` | `90` | Daily sweep deletes `app_log_events` older than this (`0` = off). `[MEDIA_REQUEST]` rows are never deleted |
-| `LOG_RETENTION_DRY_RUN` | `true` | While `true` the sweep only logs how many rows it would delete. Set `false` to delete |
 
 ## Database
 

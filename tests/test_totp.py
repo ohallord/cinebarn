@@ -774,21 +774,29 @@ class TestPolicyRedactsAdminReads(Base):
         self.assertEqual(rows[0]["path"], self.PATH)
         self.assertEqual(rows[0]["video_codec"], "hevc")
 
-    def _search_mapping_calls(self):
+    def _search_requester(self):
+        """requested_by on a remote result that someone else asked for."""
         from unittest.mock import AsyncMock
         from media_manager.web.api import integrations as core
-        m = AsyncMock(return_value=({}, {}, {}))
-        with patch.object(core, "_get_request_user_mappings", m):
-            r = self.client.get("/api/v1/integrations/search", params={"term": "zzqq-nomatch"})
-        self.assertEqual(r.status_code, 200, r.text)
-        return m.call_count
+        item = {"title": "zzqq", "requested_by": "someone-else"}
+        with patch.object(core, "_get_request_user_mappings", AsyncMock(return_value=({1: "someone-else"}, {}, {}))), \
+             patch.object(core, "_get_radarr_tmdb_ids", AsyncMock(return_value=set())), \
+             patch.object(core, "_get_sonarr_tvdb_ids", AsyncMock(return_value=set())):
+            asyncio.run(self._redact([item]))
+        return item["requested_by"]
+
+    async def _redact(self, items):
+        from media_manager.web.api.integrations import redact_requesters
+        async with AsyncSessionLocal() as db:
+            me = (await db.execute(select(User).where(User.username == ADMIN))).scalar_one()
+            await redact_requesters(db, me, items)
 
     def test_search_requesters_hidden_from_unenrolled_admin_when_policy_on(self):
         self.set_policy(True)
-        self.assertEqual(self._search_mapping_calls(), 0)
+        self.assertIsNone(self._search_requester())
 
     def test_search_requesters_loaded_for_admin_when_policy_off(self):
-        self.assertEqual(self._search_mapping_calls(), 1)
+        self.assertEqual(self._search_requester(), "someone-else")
 
 
 if __name__ == "__main__":

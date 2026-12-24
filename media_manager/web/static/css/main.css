@@ -2591,6 +2591,9 @@ a.more-row::after, button.more-chevron::after {
     }
 
     #admin-nav.open .subnav-group[hidden] { display: none; }
+
+    /* When the admin rail is open, push content right so the rail does not overlay it. */
+    #admin-nav.open ~ .main-content { margin-left: 15rem; width: auto; }
 }
 
 .subnav-group-label {

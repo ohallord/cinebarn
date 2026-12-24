@@ -16,6 +16,9 @@ from media_manager.logger import sse_log_queues
 
 router = APIRouter(prefix="/api/v1/logs", tags=["logs"])
 
+_LOG_PREFIX = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) - (WARNING|ERROR|INFO|DEBUG) - ")
+
+
 def get_recent_log_file_lines(count: int = 75) -> List[Dict[str, Any]]:
     """
     Reads and parses the last `count` lines from media_manager.log.
@@ -51,19 +54,16 @@ def get_recent_log_file_lines(count: int = 75) -> List[Dict[str, Any]]:
             message = line_str
             event_tag = "[GENERAL]"
 
-            for lvl in ["WARNING", "ERROR", "INFO", "DEBUG"]:
-                pattern = f" - {lvl} - "
-                if pattern in line_str:
-                    level = lvl
-                    parts = line_str.split(pattern, 1)
-                    raw_ts = parts[0]
-                    try:
-                        dt = datetime.strptime(raw_ts, "%Y-%m-%d %H:%M:%S,%f")
-                        timestamp = dt.astimezone().isoformat()
-                    except Exception:
-                        timestamp = raw_ts
-                    message = parts[1]
-                    break
+            # Only a real formatter prefix is split off; anything else stays in the message.
+            match = _LOG_PREFIX.match(line_str)
+            if match:
+                level = match.group(2)
+                message = line_str[match.end():]
+                try:
+                    dt = datetime.strptime(match.group(1), "%Y-%m-%d %H:%M:%S,%f")
+                    timestamp = dt.astimezone().isoformat()
+                except ValueError:
+                    pass  # impossible date such as month 13: keep the default
 
             tag_match = re.search(r'(\[[A-Z_]+\])', message)
             if tag_match:

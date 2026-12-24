@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from media_manager.database import get_async_db
 from media_manager.models import IntegrationConfig, User, ServiceHeartbeat
-from media_manager.web.api.auth import get_current_active_user, get_admin_user
+from media_manager.web.api.auth import admin_totp_blocked, get_current_active_user, get_admin_user
 
 import logging
 from media_manager.web.api import integrations as _core
@@ -21,8 +21,11 @@ logger = logging.getLogger("media_manager.web.api.integrations")
 
 router = _core.router
 _DL = Depends(require_feature("downloads"))  # whole download stack is one switchable module
+_ADMIN = Depends(get_admin_user)  # host paths, file names and device traffic
+# What a non-admin needs to show progress on My Requests.
+_PUBLIC_QUEUE_FIELDS = ("type", "title", "status", "progress_pct", "timeleft")
 
-@router.get("/syncthing/downloads", dependencies=[_DL])
+@router.get("/syncthing/downloads", dependencies=[_DL, _ADMIN])
 async def get_syncthing_downloads(db: AsyncSession = Depends(get_async_db)):
     result = await db.execute(select(IntegrationConfig).where(IntegrationConfig.service_name == "syncthing"))
     config = result.scalar_one_or_none()
@@ -105,7 +108,7 @@ async def get_syncthing_downloads(db: AsyncSession = Depends(get_async_db)):
         "folders": folder_details
     }
 
-@router.get("/syncthing/history", dependencies=[_DL])
+@router.get("/syncthing/history", dependencies=[_DL, _ADMIN])
 async def get_syncthing_history(
     days: int = Query(7, description="Number of days of history to fetch"),
     db: AsyncSession = Depends(get_async_db)
@@ -157,7 +160,7 @@ async def get_syncthing_history(
         "history": history_items
     }
 
-@router.get("/sabnzbd/queue", dependencies=[_DL])
+@router.get("/sabnzbd/queue", dependencies=[_DL, _ADMIN])
 async def get_sabnzbd_queue(db: AsyncSession = Depends(get_async_db)):
     result = await db.execute(select(IntegrationConfig).where(IntegrationConfig.service_name == "sabnzbd"))
     config = result.scalar_one_or_none()
@@ -183,6 +186,10 @@ async def get_sabnzbd_queue(db: AsyncSession = Depends(get_async_db)):
             for s in slots
         ]
     }
+
+def user_role(user) -> Optional[str]:
+    return user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
+
 
 def _parse_arr_date(date_str: Optional[str]) -> float:
     import re
@@ -235,7 +242,7 @@ def _normalize_arr_history(records: List[Dict[str, Any]], category: str) -> List
     return normalized
 
 
-@router.get("/sabnzbd/history", dependencies=[_DL])
+@router.get("/sabnzbd/history", dependencies=[_DL, _ADMIN])
 async def get_sabnzbd_history(db: AsyncSession = Depends(get_async_db)):
     import time
 
@@ -458,6 +465,7 @@ async def get_combined_calendar(
             await _attach_missing_tv_tmdb_ids(tmdb_client, events)
 
     events.sort(key=lambda x: x["date"])
+    await _core.redact_requesters(db, user, events)
     return events
 
 @router.get("/download-queue", dependencies=[_DL])
@@ -527,6 +535,8 @@ async def get_download_queue(
         except Exception as e:
             _core.logger.error(f"Error fetching Sonarr queue: {e}")
 
+    if user_role(user) != "admin" or await admin_totp_blocked(db, user):
+        queue = [{k: row[k] for k in _PUBLIC_QUEUE_FIELDS} for row in queue]
     return {"count": len(queue), "queue": queue}
 
 
@@ -588,7 +598,7 @@ async def act_on_download_queue(
     raise HTTPException(status_code=400, detail="action must be remove, retry, or search.")
 
 
-@router.get("/watcher-status")
+@router.get("/watcher-status", dependencies=[_ADMIN])
 async def get_watcher_status(
     db: AsyncSession = Depends(get_async_db),
     user: User = Depends(get_current_active_user)

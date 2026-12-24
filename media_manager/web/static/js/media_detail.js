@@ -146,17 +146,17 @@ function renderMediaDetailBody(data) {
     `).join('');
 
     body.innerHTML = `
-        ${data.backdrop_url ? `<div style="margin: -1.5rem -1.5rem 1rem -1.5rem; height: 220px; background-image: linear-gradient(to top, var(--bg-secondary), transparent), url('${data.backdrop_url}'); background-size: cover; background-position: center;"></div>` : ''}
+        ${safeHttpUrl(data.backdrop_url) ? `<div style="margin: -1.5rem -1.5rem 1rem -1.5rem; height: 220px; background-image: linear-gradient(to top, var(--bg-secondary), transparent), url('${encodeURI(data.backdrop_url).replace(/'/g, '%27')}'); background-size: cover; background-position: center;"></div>` : ''}
         <div style="display: flex; gap: 1.25rem; flex-wrap: wrap;">
-            <img src="${data.poster_url}" alt="${escapeHtml(data.title)}" loading="lazy" decoding="async" class="media-detail-poster" style="width: 130px; height: 195px; object-fit: cover; border-radius: var(--radius-md); flex-shrink: 0; box-shadow: 0 4px 10px rgba(0,0,0,0.4);" onerror="this.style.display='none'">
+            <img src="${escapeHtml(data.poster_url)}" alt="${escapeHtml(data.title)}" loading="lazy" decoding="async" class="media-detail-poster" style="width: 130px; height: 195px; object-fit: cover; border-radius: var(--radius-md); flex-shrink: 0; box-shadow: 0 4px 10px rgba(0,0,0,0.4);" onerror="this.style.display='none'">
             <div style="flex: 1; min-width: 0;">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
                     <h3 style="margin: 0;">${escapeHtml(data.title)}</h3>
                     <span id="media-detail-action">${mediaDetailActionHtml(data)}</span>
                 </div>
                 <div style="font-size: 0.8rem; color: var(--accent-color); font-weight: 600; margin: 0.4rem 0; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
-                    <span>${data.release_date || ''}${data.runtime ? ` &nbsp;·&nbsp; ${data.runtime} min` : ''}${data.rating ? ` &nbsp;·&nbsp; ⭐ ${data.rating}/10` : ''}</span>
-                    ${data.trailer_url ? `<a href="${data.trailer_url}" target="_blank" rel="noopener noreferrer" class="trailer-link">▶ Watch Trailer</a>` : ''}
+                    <span>${escapeHtml(data.release_date || '')}${data.runtime ? ` &nbsp;·&nbsp; ${escapeHtml(data.runtime)} min` : ''}${data.rating ? ` &nbsp;·&nbsp; ⭐ ${escapeHtml(data.rating)}/10` : ''}</span>
+                    ${safeHttpUrl(data.trailer_url) ? `<a href="${safeHttpUrl(data.trailer_url)}" target="_blank" rel="noopener noreferrer" class="trailer-link">▶ Watch Trailer</a>` : ''}
                 </div>
                 ${data.networks && data.networks.length ? `<div style="font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 0.4rem;">📡 Network: ${escapeHtml(data.networks.join(', '))}</div>` : ''}
                 ${data.streaming_providers && data.streaming_providers.length ? `<div style="font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 0.4rem;">📺 Streaming on: ${escapeHtml(data.streaming_providers.join(', '))}</div>` : ''}
@@ -170,10 +170,10 @@ function renderMediaDetailBody(data) {
                         ${data.local_files.slice(0, 8).map(f => {
                             const se = (f.season != null || f.episode != null) ? ` S${String(f.season || 0).padStart(2,'0')}E${String(f.episode || 0).padStart(2,'0')}` : '';
                             const playInfo = f.play_count ? ` · ▶ ${f.play_count} play${f.play_count === 1 ? '' : 's'}` : '';
-                            const delBtn = (f.id != null && typeof window.deleteSingleDuplicateItem === 'function')
+                            const delBtn = (f.id != null && f.path && typeof window.deleteSingleDuplicateItem === 'function')
                                 ? ` <button type="button" class="btn btn-secondary btn-sm btn-danger-quiet media-detail-delete-file"  data-id="${escapeHtml(f.id)}" data-path="${escapeHtml(f.path || '')}" onclick="deleteSingleDuplicateItem(this.dataset.id, this.dataset.path)">🗑️ Delete File</button>`
                                 : '';
-                            return `<div>${escapeHtml(f.resolution || '')}${se} · ${f.quality_score} pts · ${typeof formatGB === 'function' ? formatGB(f.size_bytes) + ' GB' : ''}${playInfo}${delBtn}</div>`;
+                            return `<div>${escapeHtml(f.resolution || '')}${se}${f.quality_score != null ? ` · ${escapeHtml(f.quality_score)} pts` : ''} · ${typeof formatGB === 'function' ? formatGB(f.size_bytes) + ' GB' : ''}${playInfo}${delBtn}</div>`;
                         }).join('')}
                     </div>` : ''}
             </div>

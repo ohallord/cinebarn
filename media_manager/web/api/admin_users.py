@@ -10,10 +10,11 @@ from media_manager.database import get_async_db
 from media_manager.models import RecoveryCode, User
 from media_manager import permissions as perm
 from media_manager.web.api.auth import (
-    enforce_admin_totp_policy, get_admin_user, get_current_active_user, revoke_sessions,
+    check_current_password, enforce_admin_totp_policy, get_admin_user, get_current_active_user,
+    revoke_sessions,
 )
 from media_manager.web.services import media_signin as media_signin_service, oidc_signin as oidc_signin_service, plex_signin as plex_signin_service, request_policy, totp
-from media_manager.web.services.auth import hash_password
+from media_manager.web.services.auth import MIN_PASSWORD_LENGTH, hash_password
 
 router = APIRouter(prefix="/api/v1/admin/users", tags=["admin-users"])
 logger = logging.getLogger(__name__)
@@ -54,6 +55,12 @@ class UpdateUserRequest(BaseModel):
     phone: Optional[str] = None
     role: Optional[str] = None
     two_factor_method: Optional[str] = "none"
+    current_password: Optional[str] = None  # required to change your own email, phone or 2FA method
+
+def _require_password_length(password: Optional[str]) -> None:
+    if not password or len(password.strip()) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400,
+                            detail=f"Password must be at least {MIN_PASSWORD_LENGTH} characters long")
 
 @router.get("")
 async def list_users(current_user: User = Depends(get_current_active_user), db: AsyncSession = Depends(get_async_db)):
@@ -112,6 +119,8 @@ async def create_user(
     if method == "phone" and not phone_clean:
         raise HTTPException(status_code=400, detail="Phone number is required to enable SMS Two-Factor Authentication.")
 
+    _require_password_length(req.password)
+
     result = await db.execute(select(User).where(User.username == req.username.strip()))
     existing = result.scalar_one_or_none()
     if existing:
@@ -147,6 +156,7 @@ async def create_user(
 
 class ResetUserPasswordRequest(BaseModel):
     new_password: str
+    current_password: Optional[str] = None  # required when resetting your own
 
 @router.put("/{user_id}/role")
 async def update_user_role(
@@ -183,13 +193,15 @@ async def admin_reset_user_password(
     """
     Allows an Admin to reset any user's password directly from the Admin console.
     """
-    if not req.new_password or len(req.new_password.strip()) < 4:
-        raise HTTPException(status_code=400, detail="Password must be at least 4 characters long")
+    _require_password_length(req.new_password)
 
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+
+    if user.id == admin.id and user.password_hash:
+        await check_current_password(db, user, req.current_password)
 
     user.password_hash = hash_password(req.new_password.strip())
     user.must_change_password = True
@@ -485,6 +497,18 @@ async def update_user(
         raise HTTPException(status_code=400, detail="Email is required to enable Email Two-Factor Authentication.")
     if method == "phone" and not phone_clean:
         raise HTTPException(status_code=400, detail="Phone number is required to enable SMS Two-Factor Authentication.")
+
+    # A borrowed session must not be able to redirect sign-in codes and password resets.
+    contact_changed = (
+        (email_clean or None) != (user.email or None)
+        or (phone_clean or None) != (user.phone or None)
+        or method != (user.two_factor_method or "none")
+    )
+    if current_user.id == user.id and user.password_hash and contact_changed:
+        if not req.current_password:
+            raise HTTPException(status_code=400,
+                                detail="Enter your current password to change your email, phone or 2FA method.")
+        await check_current_password(db, user, req.current_password)
 
     user.first_name = req.first_name.strip()
     user.last_name = req.last_name.strip()

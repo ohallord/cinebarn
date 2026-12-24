@@ -13,3 +13,8 @@ __pycache__
 specs
 tests
 README.md
+# Never bake local databases or secrets into the image
+**/*.db
+**/*.db-*
+**/.env
+**/.jwt_secret

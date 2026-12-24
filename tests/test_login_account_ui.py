@@ -7,6 +7,7 @@ import unittest
 from fastapi.testclient import TestClient
 
 from media_manager.web.app import app
+from media_manager.web.services.auth import MIN_PASSWORD_LENGTH
 
 STATIC = os.path.join(os.path.dirname(__file__), "..", "media_manager", "web", "static")
 
@@ -97,12 +98,7 @@ class TestForcedPasswordChange(unittest.TestCase):
     def test_hint_matches_server_minimum(self):
         m = re.search(r"MIN_PASSWORD_LENGTH\s*=\s*(\d+)", self.auth)
         self.assertIsNotNone(m)
-        client = TestClient(app)
-        # The server rule is "at least N characters"; read it from its error text.
-        src = open(os.path.join(os.path.dirname(__file__), "..", "media_manager", "web", "api", "auth.py")).read()
-        self.assertIn("< %s:" % m.group(1), src)
-        self.assertIn("at least %s characters" % m.group(1), src)
-        self.assertIsNotNone(client)
+        self.assertEqual(int(m.group(1)), MIN_PASSWORD_LENGTH)
 
 
 class TestAccountPage(unittest.TestCase):
