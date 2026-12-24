@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from media_manager.database import get_async_db
+from media_manager.secrets_at_rest import UnreadableSecret
 from media_manager.models import IntegrationConfig, MediaItem, User
 from media_manager.playback_matching import parse_path_mappings
 from media_manager.web.api.auth import get_admin_user, get_current_active_user
@@ -55,6 +56,7 @@ async def get_playback_source_configs(
                 "service_name": c.service_name,
                 "api_url": c.api_url,
                 "api_key": c.api_key_encrypted,
+                "key_unreadable": isinstance(c.api_key_encrypted, UnreadableSecret),
                 "enabled": c.enabled,
                 "status": c.status,
                 "last_checked_at": _isoformat(c.last_checked_at),
@@ -134,7 +136,7 @@ async def list_playback_items(
     limit: int = Query(200, ge=1, le=5000),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_async_db),
-    user: User = Depends(get_current_active_user),
+    user: User = Depends(get_admin_user),
 ):
     """
     Per-movie/per-episode play stats: a merged play_count/last_played_at

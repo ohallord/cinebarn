@@ -50,6 +50,9 @@ function friendlyDirError(raw) {
     return "Can't read this folder";
 }
 
+// Shown in place of a saved key the server can no longer decrypt (JWT_SECRET changed).
+const KEY_UNREADABLE = "Saved key can't be read. Enter it again";
+
 function renderAdminIntegrations(configs, container) {
     const services = [
         { name: 'radarr', title: 'Radarr', defaultUrl: 'http://localhost:7878', keyHelp: 'Radarr Settings -> General -> API Key' },
@@ -90,20 +93,20 @@ function renderAdminIntegrations(configs, container) {
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px;">
                             <div>
                                 <label style="font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">SMTP Server Host</label>
-                                <input type="text" id="cfg-email-host" placeholder="smtp.example.com" value="${smtpHost}" required class="search-input" style="width: 100%;">
+                                <input type="text" id="cfg-email-host" placeholder="smtp.example.com" value="${escapeHtml(smtpHost)}" required class="search-input" style="width: 100%;">
                             </div>
                             <div>
                                 <label style="font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Port</label>
-                                <input type="number" id="cfg-email-port" placeholder="587" value="${smtpPort}" required class="search-input" style="width: 100%;">
+                                <input type="number" id="cfg-email-port" placeholder="587" value="${escapeHtml(smtpPort)}" required class="search-input" style="width: 100%;">
                             </div>
                         </div>
                         <div>
                             <label style="font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Sender Email Address</label>
-                            <input type="email" id="cfg-email-sender" placeholder="you@example.com" value="${smtpSender}" required class="search-input" style="width: 100%;">
+                            <input type="email" id="cfg-email-sender" placeholder="you@example.com" value="${escapeHtml(smtpSender)}" required class="search-input" style="width: 100%;">
                         </div>
                         <div>
                             <label style="font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">SMTP Password / Google App Password</label>
-                            <input type="password" id="cfg-email-password" placeholder="Enter Password" value="${conf.api_key || ''}" class="search-input" style="width: 100%;">
+                            <input type="password" id="cfg-email-password" placeholder="${conf.key_unreadable ? escapeHtml(KEY_UNREADABLE) : 'Enter Password'}" value="${escapeHtml(conf.api_key || '')}" class="search-input" style="width: 100%;">
                         </div>
                         <div style="display: flex; align-items: center; gap: 0.5rem;">
                             <input type="checkbox" id="cfg-email-tls" ${smtpUseTls === 'true' ? 'checked' : ''} style="cursor: pointer;">
@@ -126,11 +129,11 @@ function renderAdminIntegrations(configs, container) {
         return integrationRow(srv, statusBadgeClass, conf.status, `
                     <div>
                         <label style="font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">Server URL / API Endpoint</label>
-                        <input type="text" id="cfg-url-${srv.name}" placeholder="${srv.defaultUrl}" value="${displayUrl}" required class="search-input" style="width: 100%;">
+                        <input type="text" id="cfg-url-${srv.name}" placeholder="${srv.defaultUrl}" value="${escapeHtml(displayUrl)}" required class="search-input" style="width: 100%;">
                     </div>
                     <div>
                         <label style="font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;">API Key (${srv.keyHelp})</label>
-                        <input type="password" id="cfg-key-${srv.name}" placeholder="Enter API Key" value="${conf.api_key || ''}" required class="search-input" style="width: 100%;">
+                        <input type="password" id="cfg-key-${srv.name}" placeholder="${conf.key_unreadable ? escapeHtml(KEY_UNREADABLE) : 'Enter API Key'}" value="${escapeHtml(conf.api_key || '')}" required class="search-input" style="width: 100%;">
                     </div>
 
                     <div id="extra-options-${srv.name}" class="mt-2"></div>
@@ -213,6 +216,7 @@ function renderAdminPlaybackSources(configs, container) {
 
     container.innerHTML = PLAYBACK_SOURCE_SERVICES.map(srv => {
         const pb = configMap[srv.name] || { api_url: '', api_key: '', enabled: true, status: 'NOT_CONFIGURED', path_mappings: [] };
+        const tokenHint = escapeHtml(pb.key_unreadable ? KEY_UNREADABLE : 'Enter token');
         const badgeClass = pb.status === 'HEALTHY' ? 'badge-4k' : 'badge-sd';
         const row = { name: `pb-${srv.name}`, title: srv.title };
         const label = 'font-size: 0.85rem; color: var(--text-secondary); display: block; margin-bottom: 0.25rem;';
@@ -223,7 +227,7 @@ function renderAdminPlaybackSources(configs, container) {
                     </div>
                     <div>
                         <label style="${label}">Token / API key (${srv.keyHelp})</label>
-                        <input type="password" id="pb-key-${srv.name}" placeholder="Enter token" value="${escapeHtml(pb.api_key || '')}" required class="search-input" style="width: 100%;">
+                        <input type="password" id="pb-key-${srv.name}" placeholder="${tokenHint}" value="${escapeHtml(pb.api_key || '')}" required class="search-input" style="width: 100%;">
                     </div>
                     <div>
                         <label style="${label}">Path mappings (optional, one per line: <code>/server/path =&gt; /local/path</code>)</label>
@@ -358,14 +362,14 @@ async function testIntegrationConnection(serviceName) {
             if (data.profiles && data.profiles.length > 0) {
                 detailsHtml += `
                     <div style="font-size: 0.8rem; margin-top: 0.5rem; color: var(--text-secondary);">
-                        <b>Available Quality Profiles:</b> ${data.profiles.map(p => p.name).join(', ')}
+                        <b>Available Quality Profiles:</b> ${data.profiles.map(p => escapeHtml(p.name)).join(', ')}
                     </div>
                 `;
             }
             if (data.root_folders && data.root_folders.length > 0) {
                 detailsHtml += `
                     <div style="font-size: 0.8rem; margin-top: 0.25rem; color: var(--text-secondary);">
-                        <b>Available Root Storage Folders:</b> ${data.root_folders.map(f => f.path).join(', ')}
+                        <b>Available Root Storage Folders:</b> ${data.root_folders.map(f => escapeHtml(f.path)).join(', ')}
                     </div>
                 `;
             }
@@ -376,7 +380,7 @@ async function testIntegrationConnection(serviceName) {
                 badge.textContent = 'UNREACHABLE';
                 badge.className = 'badge badge-sd';
             }
-            const errMsg = data.error ? `: ${data.error}` : '.';
+            const errMsg = data.error ? `: ${escapeHtml(data.error)}` : '.';
             if (extraContainer) extraContainer.innerHTML = `<div style="font-size: 0.85rem; color: var(--danger); margin-top: 0.5rem;">❌ Connection Failed${errMsg}</div>`;
         }
     } catch (err) {

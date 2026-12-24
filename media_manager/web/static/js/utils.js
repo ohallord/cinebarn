@@ -6,6 +6,11 @@ function escapeHtml(str) {
     return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+// For href/src values that come from third parties: http(s) only, then escaped.
+function safeHttpUrl(url) {
+    return /^https?:\/\//i.test(url || '') ? escapeHtml(url) : '';
+}
+
 // Always renders in GB (unlike formatBytes, which picks the best-fit unit) - for the
 // several places that specifically want a GB figure regardless of magnitude.
 function formatGB(bytes) {
@@ -251,7 +256,7 @@ function renderDiscoveryCard(item, opts) {
     const open = `window.showMediaDetailModal({tmdb_id: ${tmdbId}, type: '${type}'})`;
     return `
         <article class="poster-tile">
-            <img class="poster-tile-img" src="${item.poster_url || ''}" alt="" loading="lazy" decoding="async" onclick="${open}" onerror="this.style.display='none'">
+            <img class="poster-tile-img" src="${escapeHtml(item.poster_url || '')}" alt="" loading="lazy" decoding="async" onclick="${open}" onerror="this.style.display='none'">
             <div class="poster-tile-title" onclick="${open}">${escapeHtml(item.title)}</div>
             <div class="poster-tile-meta">${opts.metaHtml || ''}</div>
             <div class="poster-tile-action" id="${opts.actionId}">${opts.actionHtml || ''}</div>

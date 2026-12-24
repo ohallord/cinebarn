@@ -147,7 +147,10 @@ def reset_password(username, password):
     """Reset a user's password and ensure admin role."""
     from media_manager.database import SyncSessionLocal
     from media_manager.models import User
-    from media_manager.web.services.auth import hash_password
+    from media_manager.web.services.auth import MIN_PASSWORD_LENGTH, hash_password
+
+    if len(password.strip()) < MIN_PASSWORD_LENGTH:
+        raise click.UsageError(f"Password must be at least {MIN_PASSWORD_LENGTH} characters long.")
 
     session = SyncSessionLocal()
     try:
@@ -165,6 +168,7 @@ def reset_password(username, password):
             user.password_hash = hash_password(password)
             user.role = "admin"
             user.is_active = True
+            user.token_version = (user.token_version or 0) + 1  # sign out existing sessions
             click.echo(f"Password reset and admin role restored for user '{username}'.")
         session.commit()
     except Exception as e:

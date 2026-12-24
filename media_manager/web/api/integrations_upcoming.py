@@ -9,7 +9,8 @@ from fastapi import Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from media_manager.database import get_async_db
-from media_manager.models import IntegrationConfig, MediaItem, MetadataCache
+from media_manager.web.api.auth import get_current_active_user
+from media_manager.models import User, IntegrationConfig, MediaItem, MetadataCache
 
 import logging
 from media_manager.web.api import integrations as _core
@@ -96,7 +97,8 @@ async def get_upcoming_movies(
     days: int = Query(30, description="Lookahead window: 30, 60, 90, or 120 days"),
     start_date: Optional[str] = Query(None, description="YYYY-MM-DD - overrides `days` with an explicit range (used by the Calendar view's month navigation)"),
     end_date: Optional[str] = Query(None, description="YYYY-MM-DD - paired with start_date"),
-    db: AsyncSession = Depends(get_async_db)
+    db: AsyncSession = Depends(get_async_db),
+    user: User = Depends(get_current_active_user)
 ):
     """
     Lists movies with a confirmed US release date (via TMDb's discover/movie and
@@ -372,6 +374,7 @@ async def get_upcoming_movies(
         })
 
     movies.sort(key=lambda x: (x["release_date"] or ""))
+    await _core.redact_requesters(db, user, movies)
 
     return {
         "days": days,
@@ -386,7 +389,8 @@ async def get_upcoming_tv(
     days: int = Query(30, description="Lookahead window: 30, 60, 90, or 120 days"),
     start_date: Optional[str] = Query(None, description="YYYY-MM-DD - overrides `days` with an explicit range (used by the Calendar view's month navigation)"),
     end_date: Optional[str] = Query(None, description="YYYY-MM-DD - paired with start_date"),
-    db: AsyncSession = Depends(get_async_db)
+    db: AsyncSession = Depends(get_async_db),
+    user: User = Depends(get_current_active_user)
 ):
     """
     Lists TV series with a first US air date (via TMDb's discover/tv endpoint) in
@@ -541,6 +545,7 @@ async def get_upcoming_tv(
         })
 
     shows.sort(key=lambda x: (x["release_date"] or ""))
+    await _core.redact_requesters(db, user, shows)
 
     return {
         "days": days,

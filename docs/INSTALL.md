@@ -8,7 +8,7 @@ and integrations fit together.
 
 The portal is the only required piece: library inventory, search, requests and approvals, users, calendar and trending. It needs Python (or Docker, or the Helm chart), ffmpeg for `ffprobe`, and a database file. Install it with [Quick install](#quick-install-bare-metal), set `INITIAL_ADMIN_PASSWORD` and `MEDIA_DIRECTORIES`, and sign in.
 
-To run lean, switch off the optional modules you do not need with `MM_DISABLED_FEATURES=transcode,cleanup,playback,downloads` or under Admin, Setup, Optional modules (see [configuration](configuration.md#switchable-modules)). Their routes, pages and background loops stop.
+To run lean, switch off the optional modules you do not need with `MM_DISABLED_FEATURES=transcode,cleanup,playback,downloads` or under Admin, Modules (see [configuration](configuration.md#switchable-modules)). Their routes, pages and background loops stop.
 
 Optional components, each added only if you want it:
 
@@ -18,7 +18,8 @@ Optional components, each added only if you want it:
 The Helm chart deploys the portal only. The watcher and worker are host services.
 
 ## Contents
-- [Portal only](#portal-only-the-minimum)- [Prerequisites](#prerequisites)
+- [Portal only](#portal-only-the-minimum)
+- [Prerequisites](#prerequisites)
 - [Quick install (bare metal)](#quick-install-bare-metal)
 - [Configuration reference](#configuration-reference)
 - [Running as background services (systemd)](#running-as-background-services-systemd)
@@ -100,15 +101,18 @@ rest runs on defaults: SQLite database, no external integrations configured.
 | `USE_POSTGRES` | `false` | Set `true` to use Postgres instead of SQLite |
 | `POSTGRES_URI` | none | Async SQLAlchemy URI. Required when `USE_POSTGRES=true` (startup fails without it), no default |
 | `SYNC_POSTGRES_URI` | derived from `POSTGRES_URI` | Sync driver URI (for CLI commands); auto-derived, rarely needs setting directly |
-| `JWT_SECRET` | random, persisted to `JWT_SECRET_FILE` | Signs session tokens. Set it explicitly for multi-replica or Helm deploys. If unset (or set to the old public default `dev-secret-key-change-in-production`), a random key is generated and saved with mode 0600; if that file can't be written, an in-memory key is used and every restart logs everyone out. **Keep it constant**: authenticator-app (TOTP) secrets and recovery codes are encrypted/hashed under it, so authenticator apps cannot be enabled while the in-memory fallback is in use, and rotating or losing `JWT_SECRET` locks every authenticator user out until you run `python3 main.py totp-reset <username> --yes` for each of them (omit `--yes` for a dry run) |
+| `JWT_SECRET` | random, persisted to `JWT_SECRET_FILE` | Signs session tokens. Set it explicitly for multi-replica or Helm deploys. If unset (or set to the old public default `dev-secret-key-change-in-production`), a random key is generated and saved with mode 0600; if that file can't be written, an in-memory key is used and every restart logs everyone out. **Keep it constant**: authenticator-app (TOTP) secrets and recovery codes are encrypted/hashed under it, so authenticator apps cannot be enabled while the in-memory fallback is in use, and rotating or losing `JWT_SECRET` locks every authenticator user out until you run `python3 main.py totp-reset <username> --yes` for each of them (omit `--yes` for a dry run). Integration API keys, tokens and the SMTP password are encrypted under it too: after rotating or losing it, enter them again under Admin → Setup |
 | `JWT_SECRET_FILE` | `.jwt_secret` next to `DB_PATH` | Where the generated `JWT_SECRET` is kept |
 | `COOKIE_SECURE` | `auto` | `auto` marks the session cookie `Secure` when the request came over HTTPS (or `X-Forwarded-Proto: https` from the ingress); `true` / `false` force it |
 | `WATCHER_HEARTBEAT_TOKEN` | none | Shared secret for the host watcher's HTTP heartbeat. Set the same value on the web app and the watcher; unset, the web app rejects heartbeats (503) and the watcher skips them |
 | `JWT_EXPIRATION_HOURS` | `720` | Session token lifetime |
 | `LOG_RETENTION_DAYS` | `90` | Daily sweep deletes `app_log_events` older than this (`0` = off). `[MEDIA_REQUEST]` rows are never deleted |
 | `LOG_RETENTION_DRY_RUN` | `true` | While `true` the sweep only logs how many rows it would delete. Set `false` to delete |
-| `RP_ID` | `localhost` | WebAuthn/passkey relying party ID - set to your actual domain if using passkeys |
-| `RP_NAME` | `Cinebarn Portal` | WebAuthn/passkey display name |
+| `WATCHER_HEARTBEAT_URL` | `http://127.0.0.1:18088/api/v1/watcher/heartbeat` | Watcher only: where the heartbeat is sent (comma-separated for several). 18088 is a Kubernetes NodePort; for a portal on the default port use 8088 |
+| `WATCHER_HEARTBEAT_HTTP` | `1` | Watcher only: `0` turns the HTTP heartbeat off |
+| `WATCHER_HEARTBEAT_TLS_VERIFY` | `false` | Watcher only: `true` verifies the portal's certificate when the URL is https |
+| `UID` / `GID` | `1000` / `1000` | Watcher only: owner given to files the mover places in the library |
+| `MM_DISABLED_FEATURES` | empty | Comma-separated optional modules to force off (`transcode,cleanup,playback,downloads`) |
 | `INITIAL_ADMIN_USER` | `admin` | Bootstrap admin username (created on first login attempt if no users exist) |
 | `INITIAL_ADMIN_PASSWORD` | none (required) | One-time bootstrap admin password; unset means no admin is created. Changed on first login |
 | `MEDIA_DIRECTORIES` | example paths in `config.py` | Comma-separated list of directories to scan/search (e.g. `/media/Movies,/media/TvShows`) |
@@ -128,6 +132,8 @@ The defaults in `config.py` are examples - **set this for your setup**,
 or the watcher will log
 warnings that those directories don't exist and do nothing.
 
+The watcher service does not read `.env` or your shell; see [watcher settings](#watcher-settings).
+
 Radarr, Sonarr, SABnzbd, TMDb, Fanart.tv, and SMTP are **not** configured via
 environment variables - see
 [First login & configuring integrations](#first-login--configuring-integrations).
@@ -135,14 +141,14 @@ environment variables - see
 ## Running as background services (systemd)
 
 There are three long-running pieces:
-- **Web portal** (`main.py serve`) - the UI/API. This is the only process that opens the database.
+- **Web portal** (`main.py serve`) - the UI/API.
 - **Watcher** (`main.py watch`) - monitors `SOURCE_DIRECTORIES` and moves
   completed downloads into your library. Only relevant if you use it for
   that; skip it if you just want the web portal (inventory browsing,
   duplicate detection, Radarr/Sonarr/SABnzbd dashboards, etc.).
 - **H.265 transcoder** (`main.py transcode-worker`) - host GPU encode
-  worker (NVENC by default; QSV, VAAPI or software via `TRANSCODE_ENCODER`).
-  It talks to the portal over HTTP and does not open the database.
+  worker (NVIDIA; Intel/AMD untested on real hardware). It talks to the portal
+  over HTTP and does not open the database.
   See [H.265 transcode worker](#h265-transcode-worker-host-gpu).
 
 Install the watcher as a systemd service:
@@ -159,6 +165,24 @@ otherwise takes `WATCHER_HEARTBEAT_TOKEN` from your shell or generates one. Give
 web app the same value (Helm: `secrets.WATCHER_HEARTBEAT_TOKEN`). Manage it with the
 usual `sudo systemctl {start,stop,status} media-manager-watcher` /
 `sudo journalctl -u media-manager-watcher -f`. Remove it with `./uninstall.sh`.
+
+### Watcher settings
+
+The watcher opens the database itself, and the service loads settings only from
+`/etc/media-manager/watcher.env`. It does not read the checkout's `.env`. Add
+what you set for the portal to that file (`sudo` to edit), one `NAME=value` per
+line, then `sudo systemctl restart media-manager-watcher`:
+
+```
+SOURCE_DIRECTORIES='[{"from_dir":"/downloads/movies","to_dir":"/mnt/Movies","type":"movie"}]'
+MEDIA_DIRECTORIES=/mnt/Movies,/mnt/TvShows
+WATCHER_HEARTBEAT_URL=http://127.0.0.1:8088/api/v1/watcher/heartbeat
+```
+
+Keep the single quotes and keep the JSON on one line. A clone install serving on
+8088 **must** set `WATCHER_HEARTBEAT_URL` as above, because the unit defaults to
+18088 (values in `watcher.env` override the unit). Also copy `DB_PATH`,
+`USE_POSTGRES`, `POSTGRES_URI` or `FILEBOT_SCRIPTS_PATH` if you changed them.
 
 By default the watcher uses the checkout's `media_manager/media.db`. If the web app
 runs elsewhere (container, cluster) and should share the watcher's data, run
@@ -201,6 +225,15 @@ docker run -d --name media-manager \
   -v /path/to/your/tv:/mnt/TvShows \
   -e MEDIA_DIRECTORIES="/mnt/Movies,/mnt/TvShows" \
   media-manager:latest
+```
+
+The container runs as UID 1000, so the mounted library folders must be readable,
+and writable if the portal should change files, by that user. If you created the
+`media-manager-config` volume with an image built before `/config` was part of
+it, the volume is owned by root; fix it once:
+
+```bash
+docker run --rm -u 0 -v media-manager-config:/config media-manager:latest chown -R 1000:1000 /config
 ```
 
 The watcher (`main.py watch`) isn't started by the container's default
@@ -251,8 +284,9 @@ kubectl port-forward svc/media-manager 8088:8088
 ## First login & configuring integrations
 
 1. Log in with the bootstrap admin credentials (`INITIAL_ADMIN_USER` /
-   `INITIAL_ADMIN_PASSWORD`), then immediately change the password (the
-   **Password** button next to your username).
+   `INITIAL_ADMIN_PASSWORD`). The app then asks you to change the password.
+   Later changes are under **Account** (in the menu next to your name, or under
+   More on a phone).
 2. Go to **Admin → Setup** and open a service row to connect external
    services. They are stored in the database, not via environment
    variables:
@@ -313,7 +347,9 @@ API request body.
 
 Trigger a sync immediately with `POST /api/v1/playback/sync` (admin) or
 `python3 main.py sync-playback`, instead of waiting for the scheduled
-interval (`PLAYBACK_SYNC_INTERVAL_HOURS`, default 6). Read the data back via
+interval (`PLAYBACK_SYNC_INTERVAL_HOURS`, default 6). A command run
+outside the web app (`sync-playback`, `sync-metadata`, `redownload-empty`) needs
+the web app's `JWT_SECRET` and database to read the saved keys. Read the data back via
 `GET /api/v1/playback/items` (per movie/episode) and `GET
 /api/v1/playback/series` (per TV series rollup).
 
@@ -422,10 +458,10 @@ real Intel or AMD hardware. NVENC behaviour (and its ffmpeg command) is unchange
 
 ## Fixing library ownership (root-owned files)
 
-The web pod runs as root, so folders and files it creates in the library
-(`.nfo` metadata, new season folders) end up owned by root. Host processes
-that run as the media user - the transcode worker and the watcher - then can't write
-there; the H.265 migration skips those files as `permission_denied`.
+The container image runs as UID 1000. Library folders and files owned by another
+user (for example created by a container or script running as root) can't be
+written by processes that run as the media user, including the transcode worker
+and the watcher; the H.265 migration skips those files as `permission_denied`.
 
 `scripts/fix_permissions.sh` puts everything back to the media user (UID/GID 1000)
 with group-writable folders (775) and files (664). It only *adds* permission
@@ -438,5 +474,5 @@ sudo bash scripts/fix_permissions.sh --apply    # fix every library folder
 sudo bash scripts/fix_permissions.sh --apply "/media/TvShows/Some Show"   # just one folder
 ```
 
-Re-run it after anything recreates root-owned files; skipped transcode jobs
+Re-run it after anything creates root-owned files; skipped transcode jobs
 can then be requeued from the H.265 Migration page.

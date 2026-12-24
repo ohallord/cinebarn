@@ -1,6 +1,6 @@
 ---
 title: Cinebarn, a self-hosted media library manager
-description: Self-hosted web portal for Radarr, Sonarr, Plex, Jellyfin and Emby libraries. Ranks duplicates, moves downloads with a verified copy, takes requests, and migrates H.265 with a host GPU worker.
+description: Self-hosted web portal for Radarr, Sonarr, Plex, Jellyfin and Emby libraries. Ranks duplicates, moves downloads with a verified copy, takes requests, and migrates to H.265 on the GPU.
 ---
 
 <p align="center"><img src="assets/logo.svg" width="96" alt="Cinebarn logo: a house on a shelf line, with a film reel in the gable and a play symbol for a door"></p>
@@ -19,6 +19,7 @@ It has a FastAPI backend, a plain JavaScript single-page app, and SQLite or Post
 - Play counts from Plex, Emby and Jellyfin sit on every library card, and the cleanup wizard uses them to suggest unwatched titles. It never deletes by itself.
 - A GPU worker converts H.264 and XviD files to HEVC with a dry-run savings report first, and yields to anyone who is watching.
 - It runs from a clone, a Docker image, or the bundled Helm chart, and the phone layout installs as a home-screen app.
+- Sign in with a password, or with Plex, Jellyfin, Emby or an OpenID Connect provider if an admin turns them on. An authenticator app can be the second step.
 
 ## Start here
 
@@ -45,10 +46,10 @@ flowchart TD
     Watcher[Host watcher] -->|verified move| Library
     Watcher -->|heartbeat| Portal
     Worker[Host H.265 worker] -->|job API| Portal
-    Worker -->|NVENC encode| Library
+    Worker -->|HEVC encode| Library
 ```
 
-The portal is the only process that opens the database. The watcher and the H.265 worker run on the host and talk to it over HTTP. [System design](SYSTEM_DESIGN.md) has the details.
+The portal and the watcher open the database. The H.265 worker talks to the portal over HTTP only. [System design](SYSTEM_DESIGN.md) has the details.
 
 ## Screenshots
 

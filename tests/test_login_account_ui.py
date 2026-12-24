@@ -7,6 +7,7 @@ import unittest
 from fastapi.testclient import TestClient
 
 from media_manager.web.app import app
+from media_manager.web.services.auth import MIN_PASSWORD_LENGTH
 
 STATIC = os.path.join(os.path.dirname(__file__), "..", "media_manager", "web", "static")
 
@@ -26,6 +27,11 @@ class TestSignInCard(unittest.TestCase):
         self.html = _read("index.html")
         self.card = _login_card(self.html)
         self.auth = _read("js", "auth.js")
+
+    def test_no_passkey_controls(self):
+        """No API route implements WebAuthn, so the UI must not offer it."""
+        self.assertNotIn("passkey", self.html.lower())
+        self.assertNotIn("passkey", _read("js", "admin_users.js").lower())
 
     def test_no_prompt_or_console_log_in_auth_js(self):
         self.assertNotIn("window.prompt(", self.auth)
@@ -97,12 +103,7 @@ class TestForcedPasswordChange(unittest.TestCase):
     def test_hint_matches_server_minimum(self):
         m = re.search(r"MIN_PASSWORD_LENGTH\s*=\s*(\d+)", self.auth)
         self.assertIsNotNone(m)
-        client = TestClient(app)
-        # The server rule is "at least N characters"; read it from its error text.
-        src = open(os.path.join(os.path.dirname(__file__), "..", "media_manager", "web", "api", "auth.py")).read()
-        self.assertIn("< %s:" % m.group(1), src)
-        self.assertIn("at least %s characters" % m.group(1), src)
-        self.assertIsNotNone(client)
+        self.assertEqual(int(m.group(1)), MIN_PASSWORD_LENGTH)
 
 
 class TestAccountPage(unittest.TestCase):

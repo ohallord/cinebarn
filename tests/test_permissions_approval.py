@@ -786,7 +786,7 @@ class TestPermissionEditing(_Base):
     def test_new_users_get_default_permissions_from_policy(self):
         self.set_policy(default_permissions=perm.ADD)
         admin = self.login("pa_admin")
-        body = {"username": "pa_new", "password": "pw12345!", "first_name": "A", "last_name": "B", "email": "a@b.co"}
+        body = {"username": "pa_new", "password": "pw12345!-long", "first_name": "A", "last_name": "B", "email": "a@b.co"}
         try:
             self.assertEqual(admin.post("/api/v1/admin/users", json=body).status_code, 200)
             self.assertEqual(self.user("pa_new").permissions, perm.ADD)

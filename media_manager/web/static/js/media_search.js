@@ -192,7 +192,7 @@ function renderSearchResults(data, container) {
 
         return `
             <article class="poster-tile">
-                <img id="search-art-${idx}" class="poster-tile-img" src="${posterUrl}" alt="" loading="lazy" decoding="async" ${detailOnclick} onerror="this.style.display='none'">
+                <img id="search-art-${idx}" class="poster-tile-img" src="${escapeHtml(posterUrl)}" alt="" loading="lazy" decoding="async" ${detailOnclick} onerror="this.style.display='none'">
                 <div class="poster-tile-title" ${detailOnclick}>${escapeHtml(item.title)}</div>
                 <div class="poster-tile-meta">${year ? year + ' · ' : ''}${statusText}</div>
                 <div class="poster-tile-action">${action}</div>

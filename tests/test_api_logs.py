@@ -177,7 +177,8 @@ class TestGetRecentLogFileLines(unittest.TestCase):
              patch("builtins.open", mock_open(read_data=fake_content)):
             results = get_recent_log_file_lines(count=10)
         self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]["created_at"], "not-a-timestamp")
+        self.assertNotEqual(results[0]["created_at"], "not-a-timestamp")
+        self.assertIn("not-a-timestamp", results[0]["message"])
 
     def test_read_exception_returns_empty(self):
         with patch("os.path.exists", return_value=True), \

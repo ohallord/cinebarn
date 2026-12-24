@@ -4,6 +4,27 @@ from typing import Optional
 import httpx
 
 
+_CREDENTIAL_HEADERS = ("X-Api-Key", "X-Plex-Token", "X-Emby-Token")
+
+
+class CredentialSafeAsyncClient(httpx.AsyncClient):
+    """httpx drops Authorization on a redirect to another host, but forwards custom
+    API key headers. Keep those only for the same scheme, host and port, or an
+    http to https upgrade of the same host."""
+
+    def _redirect_headers(self, request, url, method):
+        headers = super()._redirect_headers(request, url, method)
+        old = request.url
+        same_origin = (url.scheme, url.host, url.port) == (old.scheme, old.host, old.port)
+        # httpx reports a default port as None, so this is 80 to 443 only.
+        upgrade = (old.scheme, url.scheme) == ("http", "https") and url.host == old.host \
+            and old.port is None and url.port is None
+        if not (same_origin or upgrade):
+            for name in _CREDENTIAL_HEADERS:
+                headers.pop(name, None)
+        return headers
+
+
 class BaseHTTPClient:
     """
     Shared connection-handling for the Radarr/Sonarr/SABnzbd/Syncthing/Fanart/TMDb

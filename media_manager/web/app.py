@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse, FileResponse
 
 from media_manager.config import VERSION
 from media_manager.database import init_db_schema
+from media_manager.integrations.base import CredentialSafeAsyncClient
 from media_manager.logger import setup_logging
 from media_manager.web.api.inventory import router as inventory_router
 from media_manager.web.api.auth import router as auth_router
@@ -26,6 +27,7 @@ from media_manager.web.api.logs import router as logs_router
 from media_manager.web.api.watcher_heartbeat import router as watcher_heartbeat_router
 from media_manager.web.api.playback import router as playback_router
 from media_manager.web.api.cleanup import router as cleanup_router
+from media_manager.secrets_at_rest import encrypt_stored_secrets
 from media_manager.web.api.redownload import router as redownload_router
 from media_manager.web.api.transcode import router as transcode_router
 from media_manager.web.api.transcode_worker import router as transcode_worker_router
@@ -39,12 +41,17 @@ async def lifespan(app: FastAPI):
         await init_db_schema()
     except Exception as e:
         logger.warning(f"Could not auto-create DB schema on startup: {e}")
+    # Web app only, never init_db_schema: the watcher may hold a different JWT_SECRET.
+    try:
+        await encrypt_stored_secrets()
+    except Exception as e:
+        logger.warning(f"Could not encrypt stored integration secrets: {e}")
 
     # One pooled httpx.AsyncClient shared by every Radarr/Sonarr/SABnzbd/TMDb/Fanart/
     # Syncthing client built in integrations.py, instead of each of their ~55 methods
     # opening a fresh client (and TCP/TLS handshake) per call.
     import httpx
-    integrations_module.SHARED_HTTP_CLIENT = httpx.AsyncClient(
+    integrations_module.SHARED_HTTP_CLIENT = CredentialSafeAsyncClient(
         timeout=httpx.Timeout(10.0, connect=5.0),
         limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
         follow_redirects=True,
@@ -89,8 +96,28 @@ app = FastAPI(
     title="Cinebarn Web Portal API",
     description="Unified API for Media Inventory, Duplicates, Move Auditing, SSE Logs, and Arr Integrations",
     version=VERSION,
-    lifespan=lifespan
+    lifespan=lifespan,
+    # No public API explorer or schema: it maps every route for an anonymous visitor.
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
+
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.update(_SECURITY_HEADERS)
+    proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    if request.url.scheme == "https" or proto == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    return response
 
 # Same-origin SPA does not need CORS. Wildcard origins plus credentials is unsafe.
 app.add_middleware(

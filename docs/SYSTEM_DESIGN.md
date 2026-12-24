@@ -22,7 +22,7 @@ flowchart TD
     Worker -->|NVENC encode| Disk
 ```
 
-The portal is the only process that opens the database. The host watcher moves
+The portal and the host watcher open the database. The watcher moves
 completed downloads into the library root, then FileBot AMC (strict, queried by Sonarr's
 series title from the filename; `media_manager/filebot.py`) files them as `Show/Season N/` or `Movie/`; a Sonarr-named
 episode AMC can't identify is filed from its name (`file_sonarr_episode`); any
@@ -105,26 +105,18 @@ bash scripts/run_tests.sh --coverage   # run the suite + coverage report
 90+ test files under `tests/`, one per source module/router area (e.g.
 `tests/test_inventory.py` for TV show title parsing and letter-index matching,
 `tests/test_api_auth.py` for authentication/authorization, `tests/test_api_integrations*.py`
-for the Radarr/Sonarr/TMDb-backed endpoints). There are **89** `tests/test_*.py`
-files. Target: **90%+ overall coverage**,
+for the Radarr/Sonarr/TMDb-backed endpoints). Target: **90%+ overall coverage**,
 enforced in CI via `coverage report --fail-under=90` on every `main` push and
 merge request.
 
 ---
 
-## 5. Recyclarr / TRaSH Guides Synchronization Architecture
+## 5. Quality Scoring and Recyclarr
 
-```mermaid
-flowchart TD
-    Recyclarr[Recyclarr Sync Daemon / Docker] -->|Read Template configs/remux-web-2160p.yml| Config[Recyclarr Config]
-    Config -->|Query API Key & Endpoint| DB[(Integrations Database)]
-    Recyclarr -->|Push 55 Custom Formats| RadarrCF[Radarr Custom Formats API]
-    Recyclarr -->|Push Custom Quality Definitions| RadarrQD[Radarr Quality Size API]
-    Recyclarr -->|Push TRaSH Guides Scoring Profile| RadarrQP[Radarr Quality Profiles API]
-```
-
-- **Custom Formats**: Groups releases based on properties such as Atmos audio, HDR10/DV codecs, release groups, and unwanted qualities (3D, AV1, LQ releases).
-- **Scoring**: Mapped inside the `TRaSH Guides Scoring Profile` to ensure optimal release ranking during automatic search and download.
+The portal has no Recyclarr integration and does not sync custom formats or
+quality profiles to Radarr or Sonarr. Its own quality score
+(`media_manager/quality.py`) follows TRaSH Guides style source and audio
+ordering and is used only for duplicate ranking and the mover.
 
 ---
 
@@ -162,8 +154,14 @@ Both one-time codes (`web/api/auth.py`, state in `web/services/auth_challenges.p
 Unknown usernames get a **decoy `temp_token`** with no database row: `8 hex issue time + 24 hex nonce + 16 hex HMAC tag`, the same shape and lifetime as a real one, and only the tag (keyed by `JWT_SECRET`) tells them apart. A decoy fails with the same "incorrect code" answer a real token gives for a wrong code, and a real token whose budget is spent also answers "incorrect code" (not "invalid"), so the answers cannot separate real from decoy. Verifying an unknown, forged or expired token is `SELECT`-only: no `UPDATE`, `DELETE` or commit. `POST /auth/forgot-password` never answers faster than `FORGOT_MIN_SECONDS` (0.3 s plus up to 50 ms jitter), which hides the extra database work of a known username. In front of forgot-password, verify-2fa and reset-password sit per-process sliding-window limiters (`web/services/rate_limit.py`: forgot 30 per IP and 10 per username per 10 min; verify 60 per IP and 10 per token per minute; 429 with `Retry-After`). They are per pod, sit above the shared database limits, and the IP is the direct peer address.
 
 Sessions: each JWT carries the user's `token_version` as `tv`. Every password change (self-service, reset, or admin reset) bumps `users.token_version`, so all older tokens stop working; the browser that changed its own password gets a fresh cookie. Disabled users (`is_active = false`) cannot log in and their tokens are ignored. The cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` when the request arrived over HTTPS (`COOKIE_SECURE`, default `auto`). Logs (`/api/v1/logs/*`) and `POST /inventory/scan` are admin only. `/add` only accepts a `root_folder_path` that Radarr/Sonarr already lists.
+
+**Password limits.** `/login` allows 10 wrong passwords per username per 10 minutes (`auth_challenge_issues`, flow `login_fail`, shared by replicas; then 429, even for the right password) plus 120 attempts per minute per direct peer. Unknown usernames count the same and are checked against a dummy argon2 hash; argon2 runs in a worker thread. `change-password` and a self-service change of email, phone or 2FA method (which needs `current_password`) share a separate per-user limit (`chpw_fail`). Newly set passwords need 10 characters (`MIN_PASSWORD_LENGTH`); existing ones keep working. Password-reset codes are also capped at 20 per user per day (`reset_day`). A successful reset clears the username's `login_fail` rows. Accounts without a password (external sign-in) get a decoy from forgot-password. Resetting your own password on the admin route needs `current_password`. `main.py reset-password` revokes the user's sessions.
+
+**Who sees what.** Playback items, monitored directories, the SABnzbd and Syncthing reads and watcher status are admin only. `download-queue` returns only type, title, status, progress and time left to non-admins. `media-detail` omits path, codecs and quality score for them, and `requested_by` is blank everywhere unless it is their own name (`redact_requesters`).
+
+**HTTP hardening.** Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a CSP of `frame-ancestors 'none'; object-src 'none'; base-uri 'self'`; HTTPS requests also get HSTS. `/docs`, `/redoc` and `/openapi.json` are off. The shared outbound client drops `X-Api-Key`, `X-Plex-Token` and `X-Emby-Token` on a redirect unless scheme, host and port match (or it is an http to https upgrade of the same host). SMTP STARTTLS verifies the certificate, and the password is not sent without TLS except to loopback.
 3. **H.265 migration mail**: daily summaries, failure-streak alerts, and worker-silent alerts from `web/services/transcode_notify.py` (§16.7).
-4. **Download-stack health alerts**: `web/services/integration_health.run_health_checks` runs on every 60 s `transcode_scheduler` sweep. For each enabled Radarr/Sonarr/SABnzbd config it calls the client's `get_status()`; for Radarr/Sonarr it also reads `/api/v3/health` and treats a `DownloadClientCheck` or `DownloadClientStatusCheck` entry as "can't reach its download client". The result is stored in `IntegrationConfig.status` (`HEALTHY`, `UNREACHABLE`, `DOWNLOAD_CLIENT_ERROR`; the Admin > Integrations badge) and an email goes out only when it changes: one when a problem starts (after 2 failing checks in a row, so a single timeout is ignored) and one on recovery. Because the state is in the DB, a pod restart does not re-send. Recipients are the H.265 notify list (`TranscodeControl.notify_emails`, all active admins if blank). SMS is not sent: `User.phone` stores no carrier, so there is no free email-to-SMS address to use.
+4. **Download-stack health alerts**: `web/services/integration_health.run_health_checks` runs on every 60 s `transcode_scheduler` sweep. For each enabled Radarr/Sonarr/SABnzbd config it calls the client's `get_status()`; for Radarr/Sonarr it also reads `/api/v3/health` and treats a `DownloadClientCheck` or `DownloadClientStatusCheck` entry as "can't reach its download client". The result is stored in `IntegrationConfig.status` (`HEALTHY`, `UNREACHABLE`, `DOWNLOAD_CLIENT_ERROR`; the Admin > Setup badge) and an email goes out only when it changes: one when a problem starts (after 2 failing checks in a row, so a single timeout is ignored) and one on recovery. Because the state is in the DB, a pod restart does not re-send. Recipients are the H.265 notify list (`TranscodeControl.notify_emails`, all active admins if blank). SMS is not sent: `User.phone` stores no carrier, so there is no free email-to-SMS address to use.
 
 ### Real-Time Storage Space Monitoring
 Storage directories are monitored dynamically via `shutil.disk_usage` and rendered with a sleek visual progress bar:
@@ -312,11 +310,6 @@ flowchart TD
   `get_movie_details`/`get_tv_details` + `_get_cast_and_trailer`, split by
   media type since a single user's requests are a mix of movies and TV) and
   are clickable through to the Feature 5 detail modal - added shortly after
-- Cards are enriched with the same poster/overview/genres/cast/trailer detail
-  Coming Soon and Trending show inline (fetched concurrently per request via
-  `get_movie_details`/`get_tv_details` + `_get_cast_and_trailer`, split by
-  media type since a single user's requests are a mix of movies and TV) and
-  are clickable through to the Feature 5 detail modal - added shortly after
   the initial ship, once it became the odd one out (bare title+badge list)
   next to every other discovery page's rich cards.
 - The SPA also `GET /download-queue` in parallel and overlays `progress_pct`
@@ -434,7 +427,8 @@ flowchart TD
 
 ## 12. Request-Handling Performance Notes
 
-- **Local image reads** (`/serve-local-art`, and `/imgproxy` when `url` is a filesystem path) call `os.path.realpath` and accept the file only when that path is inside a configured media or source directory. The handler opens the real path, so `..` segments and a symlink that leaves the root never become the file that is served.
+- **Local image reads** (`/serve-local-art`, and `/imgproxy` when `url` is a filesystem path) call `os.path.realpath` and accept the file only when that path is inside a configured media or source directory. The handler opens the real path, so `..` segments and a symlink that leaves the root never become the file that is served. `/imgproxy` also needs an image extension on that real path, refuses images over 20 MB (local or remote), rounds `w`/`h` up to the sizes the frontend uses, and bounds its memory (500) and disk (5000) thumbnail caches.
+- **File safety.** The watcher never copies or truncates a symlinked source or one that resolves outside the watched folder, series names `.` and `..` are refused, and the transcode API accepts only the `output_path` and `.mm-orig` `backup_path` beside the job's source.
 - **uvicorn runs a single process per replica** (`main.py`'s `uvicorn.run(...)` has no
   `workers=`), so it's one event loop for every concurrent request. Any
   `async def` handler that does blocking work directly (file I/O, CPU-bound
@@ -1016,13 +1010,13 @@ import when the URI is empty. `SYNC_POSTGRES_URI` is derived only from a set URI
 - **`AuthChallenge`** (`auth_challenges`) / **`AuthChallengeIssue`** (`auth_challenge_issues`): pending 2FA / reset codes (hashed token id, HMAC'd code, attempts, `expires_at`) and the per-user issuance log.
 - **`User`**: credentials (password hashes), role, 2FA status columns, `permissions` (bitmask from `media_manager.permissions`, NOT NULL, existing rows migrated to `ADD|AUTO_APPROVE`; admins always `ALL`) and nullable `quota_movie` / `quota_tv` overrides.
 - **`RecoveryCode`** (`recovery_codes`): single-use TOTP recovery codes (HMAC hash, `used_at`); `User.totp_secret_enc` / `totp_enabled` / `totp_last_step` hold the encrypted authenticator secret, its state and the last accepted time step. `User.auth_provider` / `external_id` hold a linked Plex, Jellyfin or Emby account (provider's stable account id, unique together); `external_server_id` holds the Jellyfin/Emby `ServerId` the link was made against (NULL = unbound, cannot sign in).
-- **`PasskeyCredential`**: WebAuthn credential public keys mapped to user profiles.
+- **`PasskeyCredential`**: table for WebAuthn credentials. Unused: no API route offers passkey registration or sign-in.
 - **`MediaItem`**: parsed file paths, sizes, resolutions, codecs, and computed quality scores, plus rich ffprobe details (HDR format, bit depth, profile, per-stream video bitrate, container, duration, stream counts, `probe_version`) - see §16.1.
 - **`DuplicateGroup`**: clusters of matching `MediaItem`s pointing to redundant copies.
 - **`FileMoveLog`**: historical transfer trails for the automated watcher/mover.
 - **`Request`** (`requests`): one row per (user, media type, dedupe key) - `user_id` FK, `media_type` (movie/tv), `tmdb_id`, `tvdb_id`, `dedupe_key` (`tmdb:N`/`tvdb:N`/`title:x`), `title`, `year`, `status` (`pending`/`approving`/`approved`/`declined`/`available`; `pending` for users without `AUTO_APPROVE`, else `approved`), `requested_at`, `decided_by`, `decided_at`, `decline_reason`, `arr_id`, `payload_json` (replay data for approval). Created by `create_all()`; `request_status.backfill_requests` fills it from old `[MEDIA_REQUEST]` log rows at startup (async and sync init; idempotent, SQLite and Postgres). Re-requesting refreshes `requested_at` instead of adding a row.
 - **`AppLogEvent`**: structured log trails, including `[MEDIA_REQUEST]` events (see §9).
-- **`IntegrationConfig`**: encrypted URL/API keys for Radarr, Sonarr, SABnzbd, TMDb, Fanart.tv, Syncthing, Plex, Emby, and Jellyfin, and email/SMTP. `extra_json` holds service-specific settings that don't warrant their own column, e.g. playback-source path-remap rules (§13).
+- **`IntegrationConfig`**: URLs and API keys for Radarr, Sonarr, SABnzbd, TMDb, Fanart.tv, Syncthing, Plex, Emby, and Jellyfin, and email/SMTP. `extra_json` holds service-specific settings that don't warrant their own column, e.g. playback-source path-remap rules (§13). `api_key_encrypted` uses the `EncryptedSecret` column type (`media_manager/secrets_at_rest.py`): `enc:v1:` + Fernet under HKDF(`JWT_SECRET`), transparent to readers. Unprefixed values are older plaintext rows; the web app (only) encrypts them at startup, because the host watcher shares the database but may hold another key. An undecryptable value reads as an empty `UnreadableSecret` (`key_unreadable` in the config APIs; health checks mark it ERROR, email is not sent) and the ciphertext is kept until a new key is saved. The watcher and H.265 worker never read these secrets.
 - **`ArtworkCache`** / **`MetadataCache`** / **`MovieCastCache`**: Tier 2 (database) layer of the multi-tier caching pipeline (§2).
 - **`MonitoredDirectory`**: the directory list on Admin → Paths, including disk space.
 - **`PlaybackStat`**: one row per `(MediaItem, source)` play count/last-played timestamp pulled from Plex/Emby/Jellyfin (§13).

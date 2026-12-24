@@ -19,9 +19,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY media_manager/ media_manager/
 COPY main.py .
 
-# Create non-root user
+# Create non-root user. /config must exist and belong to it: a new named volume
+# mounted there copies this ownership (otherwise it is root-owned).
 RUN useradd -m -u 1000 appuser && \
-    chown -R appuser:appuser /app
+    mkdir -p /config && \
+    chown -R appuser:appuser /app /config
 
 USER appuser
 

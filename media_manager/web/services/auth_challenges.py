@@ -29,6 +29,10 @@ from media_manager.models import AuthChallenge, AuthChallengeIssue
 CODE_TTL_SECONDS = 600
 MAX_CODE_ATTEMPTS = 5
 MAX_CODES_PER_WINDOW = 5
+MAX_RESET_CODES_PER_DAY = 20
+RESET_DAY_FLOW = "reset_day"
+DAY_SECONDS = 24 * 60 * 60
+MAX_LOGIN_FAILURES = 10  # wrong passwords per username per CODE_TTL_SECONDS
 
 
 def new_code() -> str:
@@ -89,31 +93,77 @@ async def purge_expired(db: AsyncSession, force: bool = False) -> None:
     now = datetime.utcnow()
     await db.execute(delete(AuthChallenge).where(AuthChallenge.expires_at <= now))
     await db.execute(delete(AuthChallengeIssue).where(
+        AuthChallengeIssue.flow != RESET_DAY_FLOW,
         AuthChallengeIssue.issued_at < now - timedelta(seconds=CODE_TTL_SECONDS)))
+    await db.execute(delete(AuthChallengeIssue).where(
+        AuthChallengeIssue.flow == RESET_DAY_FLOW,
+        AuthChallengeIssue.issued_at < now - timedelta(seconds=DAY_SECONDS)))
     await db.commit()
 
 
-async def issue_allowed(db: AsyncSession, flow: str, user_id: str) -> bool:
-    """Record an issuance and say whether it is within the per-user rate limit."""
+async def reserve(db: AsyncSession, flow: str, key: str, limit: int,
+                  window_seconds: int = CODE_TTL_SECONDS) -> Optional[int]:
+    """Count one event against `limit` per window. Returns the row id (pass it to release()
+    if the event should not count after all), or None when the limit is already spent."""
     await purge_expired(db)
     now = datetime.utcnow()
-    cutoff = now - timedelta(seconds=CODE_TTL_SECONDS)
-    entry = AuthChallengeIssue(flow=flow, user_id=user_id, issued_at=now)
+    cutoff = now - timedelta(seconds=window_seconds)
+    entry = AuthChallengeIssue(flow=flow, user_id=key, issued_at=now)
     db.add(entry)
     await db.flush()
+    row_id = entry.id
     # Insert first, then count: two replicas racing can only over-deny, never over-allow.
     recent = (await db.execute(
         select(func.count()).select_from(AuthChallengeIssue).where(
             AuthChallengeIssue.flow == flow,
-            AuthChallengeIssue.user_id == user_id,
+            AuthChallengeIssue.user_id == key,
             AuthChallengeIssue.issued_at >= cutoff,
         )
     )).scalar() or 0
-    if recent > MAX_CODES_PER_WINDOW:
+    if recent > limit:
         await db.delete(entry)
         await db.commit()
-        return False
+        return None
     await db.commit()
+    return row_id
+
+
+async def release(db: AsyncSession, row_id: int) -> None:
+    await db.execute(delete(AuthChallengeIssue).where(AuthChallengeIssue.id == row_id))
+    await db.commit()
+
+
+async def clear(db: AsyncSession, flow: str, key: str) -> None:
+    """Forget every counted event for (flow, key)."""
+    await db.execute(delete(AuthChallengeIssue).where(
+        AuthChallengeIssue.flow == flow, AuthChallengeIssue.user_id == key))
+    await db.commit()
+
+
+def account_key(name: str) -> str:
+    """Fixed-width key for any username (the column holds 36 characters)."""
+    return hashlib.sha256((name or "").strip().lower().encode()).hexdigest()[:36]
+
+
+async def reserve_password_attempt(db: AsyncSession, flow: str, name: str) -> int:
+    """Reserve one password check; 429 once MAX_LOGIN_FAILURES wrong ones are on record.
+    The caller release()s the row when the password was right."""
+    row_id = await reserve(db, flow, account_key(name), MAX_LOGIN_FAILURES)
+    if row_id is None:
+        raise HTTPException(status_code=429, detail="Too many wrong passwords. Try again in a few minutes.",
+                            headers={"Retry-After": str(CODE_TTL_SECONDS)})
+    return row_id
+
+
+async def issue_allowed(db: AsyncSession, flow: str, user_id: str) -> bool:
+    """Record an issuance and say whether it is within the per-user rate limit."""
+    row_id = await reserve(db, flow, user_id, MAX_CODES_PER_WINDOW)
+    if row_id is None:
+        return False
+    if flow == "reset" and await reserve(db, RESET_DAY_FLOW, user_id, MAX_RESET_CODES_PER_DAY,
+                                         DAY_SECONDS) is None:
+        await release(db, row_id)
+        return False
     return True
 
 

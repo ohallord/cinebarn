@@ -77,6 +77,11 @@ def _redact_for_non_admin(items_list: list, sees_admin: bool) -> None:
             item.pop(field, None)
 
 
+async def _redact_requesters(db: AsyncSession, user, items_list: list) -> None:
+    from media_manager.web.api.integrations import redact_requesters
+    await redact_requesters(db, user, items_list)
+
+
 @router.get("/items")
 async def list_inventory_items(
     q: Optional[str] = Query(None, description="Search query matching title or path"),
@@ -171,6 +176,7 @@ async def list_inventory_items(
             ]
             await _enrich_inventory_items(items_list, db)
             _redact_for_non_admin(items_list, sees_admin)
+            await _redact_requesters(db, user, items_list)
 
             return {
                 "total": total,
@@ -248,6 +254,7 @@ async def list_inventory_items(
     ]
     await _enrich_inventory_items(items_list, db)
     _redact_for_non_admin(items_list, sees_admin)
+    await _redact_requesters(db, user, items_list)
 
     return {
         "total": total,

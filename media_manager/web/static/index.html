@@ -700,11 +700,11 @@
                             <li>Type the title and pick the correct year / poster.</li>
                             <li>Confirm add. Leave <strong>Grab now</strong> checked if you want it to start downloading immediately.</li>
                         </ol>
-                        <p class="muted">Any signed-in user can add. There is no extra approval step.</p>
+                        <p class="muted">Adds go straight to Radarr or Sonarr by default. If an admin has removed your auto-approve permission, the request waits for approval. Check <strong>Requests</strong>.</p>
                     </article>
 
                     <article id="help-redownload" class="section-card help-article" data-feature="downloads">
-                        <h3>Re-download a title that will not play (TV / Colt’s TV, etc.)</h3>
+                        <h3>Re-download a title that will not play</h3>
                         <p>Use this when a movie is already in the library but a TV or app cannot play it (bad encode, Dolby Vision Profile 5, and similar).</p>
                         <ol>
                             <li>Open <strong>Find</strong>, then Search. Choose <strong>Movies</strong> (or TV if it is a series).</li>
@@ -793,7 +793,7 @@
                 </div>
                 <div class="section-card mb-3" id="admin-watcher-card" hidden>
                     <h3>Host watcher</h3>
-                    <p class="muted mb-2" style="font-size: 0.9rem;">The k3s web app and <code>media-manager-watcher.service</code> share this database when <code>DB_PATH</code> matches. A beat every ~30s means the host process is alive.</p>
+                    <p class="muted mb-2" style="font-size: 0.9rem;">The web app and <code>media-manager-watcher.service</code> share this database when <code>DB_PATH</code> matches. A beat every ~30s means the host process is alive.</p>
                     <div class="watcher-heartbeat" id="admin-watcher-heartbeat"></div>
                 </div>
                 <div class="section-card mb-3" data-feature="playback">
@@ -878,7 +878,6 @@
                 </div>
                 <div class="form-actions" style="display: flex; gap: 0.5rem; flex-direction: column;">
                     <button type="submit" class="btn btn-primary">Login with Password</button>
-                    <button type="button" id="passkey-login-btn" class="btn btn-secondary">🔑 Sign in with Passkey</button>
                     <button type="button" id="plex-login-btn" class="btn btn-secondary" hidden>Sign in with Plex</button>
                     <button type="button" id="jellyfin-login-btn" class="btn btn-secondary" hidden>Sign in with Jellyfin</button>
                     <button type="button" id="emby-login-btn" class="btn btn-secondary" hidden>Sign in with Emby</button>
@@ -1015,10 +1014,12 @@
             if (findNav) findNav.hidden = findViews.indexOf(viewId) === -1;
             if (adminNav) {
                 // Phones show the grouped chips on admin pages (and Approvals for admins); desktop opens them from the Admin menu.
-                adminNav.hidden = !(adminViews.indexOf(viewId) !== -1 || (viewId === 'requests-admin' && window.isAdminUser && window.isAdminUser()));
-                adminNav.classList.remove('open');
+                // On desktop the rail auto-opens when landing on an admin page so it is always reachable.
+                const showAdmin = adminViews.indexOf(viewId) !== -1 || (viewId === 'requests-admin' && window.isAdminUser && window.isAdminUser());
+                adminNav.hidden = !showAdmin;
+                adminNav.classList.toggle('open', showAdmin);
                 const adminLink = document.getElementById('nav-admin');
-                if (adminLink) adminLink.setAttribute('aria-expanded', 'false');
+                if (adminLink) adminLink.setAttribute('aria-expanded', showAdmin ? 'true' : 'false');
             }
             if (window.closeAccountMenu) window.closeAccountMenu();
 

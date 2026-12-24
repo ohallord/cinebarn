@@ -23,6 +23,7 @@ USE_POSTGRES = _use_postgres(os.getenv("USE_POSTGRES", "false").lower() in ["tru
 if USE_POSTGRES:
     async_engine = create_async_engine(
         POSTGRES_URI,
+        hide_parameters=True,  # errors must not quote secrets
         echo=False,
         pool_pre_ping=True,
         pool_size=10,
@@ -30,6 +31,7 @@ if USE_POSTGRES:
     )
     sync_engine = create_engine(
         SYNC_POSTGRES_URI,
+        hide_parameters=True,  # errors must not quote secrets
         echo=False,
         pool_pre_ping=True
     )
@@ -74,10 +76,10 @@ else:
     # eliminate (e.g. two near-simultaneous writers) instead of raising
     # immediately.
     async_engine = create_async_engine(
-        f"sqlite+aiosqlite:///{DB_PATH}", echo=False, connect_args={"timeout": 30}
+        f"sqlite+aiosqlite:///{DB_PATH}", echo=False, connect_args={"timeout": 30}, hide_parameters=True
     )
     sync_engine = create_engine(
-        f"sqlite:///{DB_PATH}", echo=False, connect_args={"timeout": 30}
+        f"sqlite:///{DB_PATH}", echo=False, connect_args={"timeout": 30}, hide_parameters=True
     )
 
 AsyncSessionLocal = async_sessionmaker(

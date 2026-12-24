@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from media_manager.database import get_async_db
 from media_manager.models import IntegrationConfig, User, AppLogEvent
-from media_manager.web.api.auth import get_current_active_user
+from media_manager.web.api.auth import admin_totp_blocked, get_current_active_user
 from media_manager.web.services import request_status
 
 import logging
@@ -76,6 +76,21 @@ async def _get_request_user_mappings(db: AsyncSession) -> Tuple[Dict[int, str], 
         "fetched_at": now, "tmdb_map": tmdb_map, "tvdb_map": tvdb_map, "title_map": title_map
     })
     return tmdb_map, tvdb_map, title_map
+
+
+async def redact_requesters(db: AsyncSession, user, items: List[Dict[str, Any]]) -> None:
+    """Who asked for a title is admin-only, apart from your own name. Mutates `items`,
+    so pass response copies, never cached dicts."""
+    def field(name):
+        return user.get(name) if isinstance(user, dict) else getattr(user, name, None)
+
+    hidden = [i for i in items if i.get("requested_by") and i["requested_by"] != field("username")]
+    if not hidden:
+        return
+    if field("role") == "admin" and not await admin_totp_blocked(db, user):
+        return
+    for item in hidden:
+        item["requested_by"] = None
 
 
 @router.get("/my-requests")
