@@ -83,12 +83,10 @@ gets one email (if SMTP is set up), and can turn that off on the same page.
 
 ### GPU H.265 migration
 
-A host worker re-encodes H.264 and XviD files to HEVC. The default encoder is
-NVIDIA NVENC (`hevc_nvenc`). On a host without NVIDIA, `TRANSCODE_ENCODER=auto`
-tries Intel QSV, then VAAPI; `software` (x265) is opt-in and slow. It starts
-with a dry-run savings report, then a hand-picked pilot, then the whole library
-largest-savings-first. The original is kept for a configurable number of days
-after each swap.
+A host worker re-encodes H.264 and XviD files to HEVC on the GPU: NVIDIA NVENC,
+or Intel QSV and VAAPI (not yet tested on real hardware). It starts with a dry-run savings report, then a hand-picked
+pilot, then the whole library largest-savings-first. The original is kept for
+a configurable number of days after each swap.
 
 ## Screenshots
 
@@ -129,11 +127,12 @@ flowchart TD
     Watcher[Host watcher] -->|verified move| Library
     Watcher -->|heartbeat| Portal
     Worker[Host H.265 worker] -->|job API| Portal
-    Worker -->|NVENC encode| Library
+    Worker -->|HEVC encode| Library
 ```
 
-The portal is the only process that opens the database. The watcher and the
-H.265 worker run on the host and talk to the portal over HTTP.
+Both the portal and the watcher open the database, and the watcher also sends
+the portal a heartbeat over HTTP. The H.265 worker talks to the portal over HTTP
+only.
 
 ## Quick start
 
@@ -160,7 +159,13 @@ default password: if `INITIAL_ADMIN_PASSWORD` is unset, no admin account is
 created.
 There is no default `JWT_SECRET` either: if it is unset, the app generates a
 random one and stores it next to the database. Changing a password signs out
-every other session.
+every other session. New passwords need at least 10 characters, and ten wrong
+ones in 10 minutes block further tries for that username for a while.
+
+Besides passwords, an admin can turn on sign-in with Plex, Jellyfin, Emby or an
+OpenID Connect provider, and users can add an authenticator app as a second
+step. See
+[users and security](https://ohallord.github.io/cinebarn/admin-guide/users-and-security/).
 
 Connect your services under **Admin → Setup**: Radarr, Sonarr, and the rest
 under Connections, and Plex, Emby, and Jellyfin under Media servers.
@@ -259,13 +264,10 @@ CI runs the same commands on every push and fails below 90% line coverage.
 I added features one at a time as I thought of them, so the portal does more
 than I planned: a mover, duplicate ranking, requests, cleanup and H.265
 migration. I'm not sure all of it needs to be in one app. If I started over,
-I'd decide which parts earn their place and make the rest switchable, so
-someone who only wants the library and search isn't carrying the GPU worker and
-the watcher. H.265, cleanup, playback and downloads can already be switched off.
-Two limits still bother me. It supports only one portal replica on SQLite
-(several need Postgres). By default every signed-in user can still add a title
-directly. Seerr's permission system is richer than mine today. Approvals and
-permission editing are on the Approvals and Users pages.
+I'd decide which parts earn their place. One limit that bothers me: it supports
+only one portal replica on SQLite (several need Postgres). By
+default every signed-in user can still add a title directly. Seerr's permission
+system is richer than mine today.
 
 ## Legal use
 

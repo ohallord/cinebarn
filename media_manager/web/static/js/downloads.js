@@ -144,12 +144,12 @@ function renderHistoryList() {
                             <div style="font-weight: 500; color: var(--text-primary); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; word-break: break-all;" title="${escapeHtml(s.name)}">${escapeHtml(s.name)}</div>
                             <div style="font-size: 0.7rem; color: var(--text-secondary); margin-top: 2px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px;">
                                 ${sourceBadge}
-                                <span title="${fullTimeStr}">${timeStr}</span> | <span>Category: ${escapeHtml(s.category || 'Default')}</span>
+                                <span title="${escapeHtml(fullTimeStr)}">${escapeHtml(timeStr)}</span> | <span>Category: ${escapeHtml(s.category || 'Default')}</span>
                             </div>
                         </div>
                         <div style="text-align: right; white-space: nowrap;">
-                            <div style="font-weight: 600; color: var(--text-primary);">${s.size}</div>
-                            <span style="display: inline-block; font-size: 0.65rem; color: #fff; background: ${badgeColor}; padding: 1px 6px; border-radius: 4px; font-weight: 600; text-transform: uppercase; margin-top: 2px;">${s.status}</span>
+                            <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(s.size)}</div>
+                            <span style="display: inline-block; font-size: 0.65rem; color: #fff; background: ${badgeColor}; padding: 1px 6px; border-radius: 4px; font-weight: 600; text-transform: uppercase; margin-top: 2px;">${escapeHtml(s.status)}</span>
                         </div>
                     </div>
                 `;
@@ -191,7 +191,7 @@ function renderDashboard(queueData, historyData, syncthingData, syncthingHistory
             <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 1.25rem; box-shadow: var(--card-shadow);">
                 <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem; margin-bottom: 1rem;">
                     <h3 style="font-size: 1rem; font-weight: 600; margin: 0;">⚡ SABnzbd Queue</h3>
-                    <span style="font-size: 0.8rem; background: var(--accent-light); color: var(--accent-color); padding: 2px 8px; border-radius: 20px; font-weight: 600;">Speed: ${queueData.speed || '0 B/s'}</span>
+                    <span style="font-size: 0.8rem; background: var(--accent-light); color: var(--accent-color); padding: 2px 8px; border-radius: 20px; font-weight: 600;">Speed: ${escapeHtml(queueData.speed || '0 B/s')}</span>
                 </div>
                 
                 ${queue.length === 0 ? `
@@ -199,13 +199,13 @@ function renderDashboard(queueData, historyData, syncthingData, syncthingHistory
                         <div>📭 Queue is empty</div>
                     </div>
                 ` : `
-                    <div style="margin-bottom: 0.75rem; font-size: 0.85rem; color: var(--text-secondary);">Size remaining: <b>${queueData.size_remaining || '0 MB'}</b></div>
+                    <div style="margin-bottom: 0.75rem; font-size: 0.85rem; color: var(--text-secondary);">Size remaining: <b>${escapeHtml(queueData.size_remaining || '0 MB')}</b></div>
                     ${queue.map(item => `
                         <div style="background: rgba(0,0,0,0.15); border: 1px solid var(--border-color); padding: 0.75rem; border-radius: var(--radius-md); margin-bottom: 0.5rem;">
                             <div style="font-weight: 600; font-size: 0.85rem; word-break: break-all;">${escapeHtml(item.filename)}</div>
                             <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.5rem; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 0.5rem;">
-                                <span>Progress: <b>${item.percentage}%</b> (${item.size})</span>
-                                <span>Timeleft: <b>${item.timeleft}</b></span>
+                                <span>Progress: <b>${escapeHtml(item.percentage)}%</b> (${escapeHtml(item.size)})</span>
+                                <span>Timeleft: <b>${escapeHtml(item.timeleft)}</b></span>
                             </div>
                         </div>
                     `).join('')}
@@ -244,7 +244,7 @@ function renderDashboard(queueData, historyData, syncthingData, syncthingHistory
                     </div>
                     <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-secondary); margin-top: 0.5rem; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 0.5rem; flex-wrap: wrap; gap: 4px;">
                         <span>Progress: <b>${item.progress_pct}%</b>${item.quality ? ` &nbsp;·&nbsp; ${escapeHtml(item.quality)}` : ''}</span>
-                        <span>${item.timeleft ? `Timeleft: <b>${item.timeleft}</b>` : ''}</span>
+                        <span>${item.timeleft ? `Timeleft: <b>${escapeHtml(item.timeleft)}</b>` : ''}</span>
                     </div>
                     ${item.error_message ? `<div style="font-size: 0.72rem; color: var(--danger); margin-top: 0.4rem;">${escapeHtml(item.error_message)}</div>` : ''}
                     ${isQueueAdmin ? `<div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 0.45rem;">

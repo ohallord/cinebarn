@@ -17,6 +17,8 @@ The portal installs as an app. Use your browser's Add to Home Screen and it open
 
 An admin creates your account. Sign in, then change the password when asked. Changing a password signs out every other session on your account. If you forget it, **Forgot Password** sends a verification code by email. Codes expire after 10 minutes and lock after 5 wrong guesses.
 
+If your admin has turned them on, the sign-in card also offers Plex, Jellyfin, Emby or your organisation's sign-in (OpenID Connect). You can link one to your account, and add an authenticator app as a second step, under **Account > Security**.
+
 ## Where to go
 
 - [Library and search](library-and-search.md): what you own, in what quality, and what you have watched.

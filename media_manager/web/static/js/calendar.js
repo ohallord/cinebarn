@@ -134,8 +134,8 @@ function renderEventRow(ev) {
     const detailClick = canDetail ? ` style="cursor: pointer;" onclick="window.showMediaDetailModal({tmdb_id: ${ev.tmdb_id}, type: '${detailType}'})"` : '';
 
     return `
-        <article class="poster-tile" data-type="${ev.type}">
-            ${ev.poster_url ? `<img class="poster-tile-img" src="${ev.poster_url}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'"${detailClick}>` : '<div class="poster-tile-img"></div>'}
+        <article class="poster-tile" data-type="${escapeHtml(ev.type)}">
+            ${ev.poster_url ? `<img class="poster-tile-img" src="${escapeHtml(ev.poster_url)}" alt="" loading="lazy" decoding="async" onerror="this.style.display='none'"${detailClick}>` : '<div class="poster-tile-img"></div>'}
             <div class="poster-tile-title" title="${escapeHtml(ev.title)}"${detailClick}>${escapeHtml(ev.title)}</div>
             <div class="poster-tile-meta">${escapeHtml(dayName)} ${escapeHtml(formattedDate.split(',')[0])} · ${fileBadge}</div>
         </article>

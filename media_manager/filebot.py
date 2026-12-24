@@ -23,7 +23,8 @@ _SONARR_EPISODE_FULL = re.compile(
 def sonarr_series_title(file_path):
     """Sonarr's series title from its episode filename, or None."""
     m = _SONARR_EPISODE.match(os.path.basename(file_path))
-    return m.group("series").strip() if m else None
+    series = m.group("series").strip() if m else None
+    return None if series in ("", ".", "..") else series
 
 
 def series_format(library_root, series_title=None):
@@ -56,7 +57,7 @@ def file_sonarr_episode(file_path):
         return []
     name, ext = os.path.splitext(os.path.basename(file_path))
     m = _SONARR_EPISODE_FULL.match(name)
-    if not m:
+    if not m or not sonarr_series_title(file_path):  # "." / ".." would leave the library root
         return []
     season = int(m.group("season"))
     dest = os.path.join(

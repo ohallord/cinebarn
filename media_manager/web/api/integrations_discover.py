@@ -6,7 +6,8 @@ from fastapi import Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from media_manager.database import get_async_db
-from media_manager.models import IntegrationConfig, MediaItem
+from media_manager.web.api.auth import admin_totp_blocked, get_current_active_user
+from media_manager.models import User, IntegrationConfig, MediaItem
 
 import logging
 from media_manager.web.api import integrations as _core
@@ -19,7 +20,8 @@ router = _core.router
 async def get_trending_media(
     media_type: str = Query("movie", description="movie or tv"),
     window: str = Query("week", description="day or week"),
-    db: AsyncSession = Depends(get_async_db)
+    db: AsyncSession = Depends(get_async_db),
+    user: User = Depends(get_current_active_user)
 ):
     """
     Lists currently-trending movies or TV shows via TMDb's /trending endpoint -
@@ -154,6 +156,8 @@ async def get_trending_media(
             "networks": networks_map.get(tmdb_id, [])
         })
 
+    await _core.redact_requesters(db, user, items)
+
     return {
         "media_type": media_type,
         "window": window,
@@ -165,7 +169,8 @@ async def get_trending_media(
 async def get_media_detail_full(
     tmdb_id: int = Query(...),
     type: str = Query("movie", description="movie or tv"),
-    db: AsyncSession = Depends(get_async_db)
+    db: AsyncSession = Depends(get_async_db),
+    user: User = Depends(get_current_active_user)
 ):
     """
     Full detail view for a single title (overview, cast, trailer, watch
@@ -347,6 +352,16 @@ async def get_media_detail_full(
     collection = _build_collection_summary(
         collection_raw, tmdb_id, lambda pid, ptitle: compute_status(pid, ptitle, None)
     )
+
+    role = user.get("role") if isinstance(user, dict) else getattr(user, "role", None)
+    if role != "admin" or await admin_totp_blocked(db, user):
+        # Host and technical detail is admin-only, as in the inventory list.
+        for entry in local_files:
+            for field in ("path", "video_codec", "audio_codec", "quality_score"):
+                entry.pop(field, None)
+    requester = {"requested_by": requested_by}
+    await _core.redact_requesters(db, user, [requester])
+    requested_by = requester["requested_by"]
 
     return {
         "tmdb_id": tmdb_id,

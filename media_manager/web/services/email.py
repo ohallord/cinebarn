@@ -1,4 +1,5 @@
 import smtplib
+import ssl
 from email.mime.text import MIMEText
 from email.header import Header
 from typing import NamedTuple, Optional
@@ -34,9 +35,21 @@ def smtp_connect(cfg: SmtpConfig, timeout: int = 10) -> smtplib.SMTP:
     server = smtplib.SMTP(cfg.host, cfg.port, timeout=timeout)
     if cfg.use_tls:
         server.ehlo()
-        server.starttls()
+        server.starttls(context=ssl.create_default_context())
         server.ehlo()
     return server
+
+
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def smtp_login(server: smtplib.SMTP, cfg: SmtpConfig, password: str) -> bool:
+    """Log in only over TLS or to this machine. False means the password was not sent."""
+    if not cfg.use_tls and cfg.host.strip().lower() not in _LOOPBACK_HOSTS:
+        logger.warning("SMTP login skipped: the password is not sent without TLS to %s", cfg.host)
+        return False
+    server.login(cfg.sender, password)
+    return True
 
 
 async def send_email_notification(to_email: str, subject: str, body: str) -> bool:
@@ -63,7 +76,7 @@ async def send_email_notification(to_email: str, subject: str, body: str) -> boo
             def run_send():
                 server = smtp_connect(smtp_cfg)
                 if password:
-                    server.login(smtp_cfg.sender, password)
+                    smtp_login(server, smtp_cfg, password)
                 server.sendmail(smtp_cfg.sender, [to_email], msg.as_string())
                 server.quit()
 

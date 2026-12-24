@@ -22,8 +22,6 @@ Only `INITIAL_ADMIN_PASSWORD` is needed for a working local instance. Everything
 | `COOKIE_SECURE` | `auto` | `auto` marks the cookie `Secure` over HTTPS; `true` and `false` force it |
 | `JWT_EXPIRATION_HOURS` | `720` | Session lifetime |
 | `PLAYBACK_SYNC_INTERVAL_HOURS` | `6` | How often play counts sync |
-| `LOG_RETENTION_DAYS` | `90` | Daily sweep deletes `app_log_events` older than this (`0` = off). `[MEDIA_REQUEST]` rows are never deleted |
-| `LOG_RETENTION_DRY_RUN` | `true` | While `true` the sweep only logs how many rows it would delete. Set `false` to delete |
 
 ## Database
 
@@ -45,10 +43,6 @@ With Postgres you can run more than one portal replica. Set `JWT_SECRET` explici
 - The chart's config PVC is `ReadWriteOnce`, so a second replica scheduled on another node stays `Pending` unless you use a `ReadWriteMany` storage class or set `configPersistence.enabled=false`.
 - The config volume is mounted by every replica, so with more than one replica use a `ReadWriteMany` volume or turn off `configPersistence`.
 
-## Passkeys
-
-Set `RP_ID` to the domain you serve the portal from (default `localhost`) and `RP_NAME` to the display name. Passkeys only work when `RP_ID` matches the site.
-
 ## Watcher folders
 
 ```bash
@@ -60,6 +54,8 @@ export SOURCE_DIRECTORIES='[
 
 The defaults are examples. Set this for your layout or the watcher logs a warning and does nothing.
 
+The watcher systemd service does not read `.env`. Put `SOURCE_DIRECTORIES` in `/etc/media-manager/watcher.env` instead, on one line: see [watcher settings](INSTALL.md#watcher-settings).
+
 ## Switchable modules
 
 Four modules are optional: `transcode` (H.265 migration), `cleanup` (cleanup wizard, duplicates, empty-file redownload), `playback` (Plex/Emby/Jellyfin play-count sync) and `downloads` (download queue, SABnzbd and Syncthing views, and the download-stack alerts). Everything is on by default. Library, search, requests, users, calendar, trending, disk space, SMTP, logs and metadata sync are core and cannot be turned off.
@@ -68,13 +64,13 @@ Four modules are optional: `transcode` (H.265 migration), `cleanup` (cleanup wiz
 | --- | --- | --- |
 | `MM_DISABLED_FEATURES` | empty | Comma-separated module keys to force off, for example `transcode,cleanup`. Wins over the admin toggle; the toggle shows as locked. Needs a restart. Unknown names are ignored with a warning |
 
-Admins can also switch modules under **Admin → Setup → Optional modules**. That takes effect at once, with no restart. A switched-off module's API answers 404, its page and menu entries disappear, and its background loop skips its work on the next tick.
+Admins can also switch modules under **Admin → Modules**. That takes effect at once, with no restart. A switched-off module's API answers 404, its page and menu entries disappear, and its background loop skips its work on the next tick.
 
 Soft dependencies: cleanup suggestions use play counts when `playback` is on and keep working without them. Nothing is turned on automatically.
 
 ## Settings that live in the admin UI
 
-Radarr, Sonarr, SABnzbd, Syncthing, TMDb, Fanart.tv, SMTP, and Plex, Emby and Jellyfin are stored in the database under **Admin → Setup**, not in environment variables. Credentials are stored encrypted. See [connecting services](admin-guide/connecting-services.md).
+Radarr, Sonarr, SABnzbd, Syncthing, TMDb, Fanart.tv, SMTP, and Plex, Emby and Jellyfin are stored in the database under **Admin → Setup**, not in environment variables. API keys, tokens and the SMTP password are stored unencrypted, so protect the database file (or the Postgres database) and its backups; only the OIDC client secret is encrypted. See [connecting services](admin-guide/connecting-services.md).
 
 The full table, including the watcher heartbeat token and the transcoder variables, is in [Installation](INSTALL.md#configuration-reference).
 

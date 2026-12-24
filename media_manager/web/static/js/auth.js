@@ -84,8 +84,8 @@ function announceSessionReady() {
     document.dispatchEvent(new CustomEvent('mm:session-ready'));
 }
 
-// Mirrors the server rule in api/auth.py (new password: at least 4 characters).
-const MIN_PASSWORD_LENGTH = 4;
+// Mirrors the server rule in api/auth.py (new password: at least 10 characters).
+const MIN_PASSWORD_LENGTH = 10;
 
 function updateUserUI() {
     const appContainer = document.querySelector('.app-container');

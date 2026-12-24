@@ -154,10 +154,14 @@ async function adminResetPassword(userId, username) {
             <h3 style="margin-top: 0; margin-bottom: 1.25rem; font-size: 1.3rem; display: flex; align-items: center; gap: 8px;">🔑 Reset User Password</h3>
             
             <form id="admin-reset-pwd-form">
+                ${window.currentUser && window.currentUser.id === userId && window.currentUser.has_password !== false ? `<div style="margin-bottom: 1.25rem;">
+                    <label for="arp-current-password" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 6px;">Current password</label>
+                    <input type="password" id="arp-current-password" required autocomplete="current-password" class="search-input" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
+                </div>` : ''}
                 <div style="margin-bottom: 1.25rem;">
                     <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 6px;">New Password for <b>${escapeHtml(username)}</b></label>
                     <div style="position: relative; display: flex; align-items: center;">
-                        <input type="password" id="arp-password" required class="search-input" placeholder="••••••••" style="width: 100%; padding: 8px 12px; padding-right: 2.5rem; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
+                        <input type="password" id="arp-password" required minlength="10" class="search-input" placeholder="At least 10 characters" style="width: 100%; padding: 8px 12px; padding-right: 2.5rem; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
                         <button type="button" aria-label="Show or hide password" onclick="window.togglePasswordVisibility('arp-password', this)" style="position: absolute; right: 8px; background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 4px; font-size: 1rem; line-height: 1; display: flex; align-items: center; outline: none;">👁️</button>
                     </div>
                 </div>
@@ -182,7 +186,10 @@ async function adminResetPassword(userId, username) {
             const res = await fetch(`/api/v1/admin/users/${userId}/password`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ new_password: newPassword.trim() })
+                body: JSON.stringify({
+                    new_password: newPassword.trim(),
+                    current_password: modal.querySelector('#arp-current-password')?.value || null
+                })
             });
             if (!res.ok) {
                 const data = await res.json();
@@ -231,7 +238,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <div style="margin-bottom: 12px;">
                             <label style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Password *</label>
                             <div style="position: relative; display: flex; align-items: center;">
-                                <input type="password" id="cu-password" required class="form-control" placeholder="••••••••" style="width: 100%; padding: 8px 12px; padding-right: 2.5rem; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
+                                <input type="password" id="cu-password" required minlength="10" class="form-control" placeholder="At least 10 characters" style="width: 100%; padding: 8px 12px; padding-right: 2.5rem; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
                                 <button type="button" aria-label="Show or hide password" onclick="window.togglePasswordVisibility('cu-password', this)" style="position: absolute; right: 8px; background: none; border: none; color: var(--text-secondary); cursor: pointer; padding: 4px; font-size: 1rem; line-height: 1; display: flex; align-items: center; outline: none;">👁️</button>
                             </div>
                         </div>
@@ -305,7 +312,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         throw new Error(data.detail || 'Failed to create user');
                     }
                     
-                    showToast(`User '${payload.username}' created successfully! They'll be required to set a new password on their first login. Hardware Passkey credential setup can be finalized on their first login profile screen.`);
+                    showToast(`User '${payload.username}' created successfully! They'll be required to set a new password on their first login.`);
                     modal.remove();
                     window.loadAdminUsers();
                 } catch (err) {
@@ -486,6 +493,12 @@ window.editUser = function(userId) {
                     <p class="muted" style="font-size: 0.72rem; margin: 6px 0 0;">Removes their app and recovery codes (for a lost phone). Logged.</p>
                 </div>` : ''}
 
+                ${window.currentUser && window.currentUser.id === userId && window.currentUser.has_password !== false ? `<div style="margin-bottom: 16px;">
+                    <label for="eu-current-password" style="font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); display: block; margin-bottom: 4px;">Current password</label>
+                    <input type="password" id="eu-current-password" class="form-control" autocomplete="current-password" style="width: 100%; padding: 8px 12px; font-size: 0.88rem; border: 1px solid var(--border-color); color: var(--text-primary);">
+                    <p class="muted" style="font-size: 0.72rem; margin: 6px 0 0;">Needed only to change your email, phone or two-factor method.</p>
+                </div>` : ''}
+
                 ${roleSelectHTML}
 
                 <fieldset id="eu-perms" style="border: 1px solid var(--border-color); border-radius: 6px; margin: 0 0 16px; padding: 8px 12px;">
@@ -564,6 +577,10 @@ window.editUser = function(userId) {
             phone: modal.querySelector('#eu-phone').value.trim() || null,
             two_factor_method: modal.querySelector('#eu-2fa').value
         };
+        const currentPasswordInput = modal.querySelector('#eu-current-password');
+        if (currentPasswordInput && currentPasswordInput.value) {
+            payload.current_password = currentPasswordInput.value;
+        }
 
         if (isAdmin) {
             payload.role = modal.querySelector('#eu-role').value;

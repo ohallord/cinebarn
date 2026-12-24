@@ -1,6 +1,6 @@
 # Security policy
 
-Cinebarn holds user accounts, passkeys, two-factor secrets and credentials for the media servers it manages. We take vulnerability reports seriously.
+Cinebarn holds user accounts, two-factor secrets and credentials for the media servers it manages. We take vulnerability reports seriously.
 
 ## Reporting a vulnerability
 

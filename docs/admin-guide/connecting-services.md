@@ -5,7 +5,9 @@ description: Connect Radarr, Sonarr, SABnzbd, TMDb, Fanart.tv, Syncthing, SMTP a
 
 # Connecting services
 
-Open **Admin → Setup** and expand a service row. Settings are stored in the database, with credentials encrypted, not in environment variables. Every service is optional.
+Open **Admin → Setup** and expand a service row. Settings are stored in the database, not in environment variables. Every service is optional.
+
+API keys, tokens and the SMTP password are stored unencrypted. Anyone who can read the database file (or the Postgres database) or a backup of it can read them, so restrict access to it.
 
 | Service | What you enter | What it enables |
 | --- | --- | --- |
@@ -23,7 +25,3 @@ Under **Setup → Media servers**, expand a server, enter its URL and token (Ple
 If the media server sees your files under a different path from the portal, add a path mapping, for example `/data => /mnt`, so files still match.
 
 You can use any combination of the three. Counts from several servers are merged per title.
-
-## Recyclarr and TRaSH Guides
-
-The portal can sync Recyclarr/TRaSH Guides custom formats to Radarr and Sonarr once both are connected.

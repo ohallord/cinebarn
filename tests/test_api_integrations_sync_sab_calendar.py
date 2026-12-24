@@ -541,6 +541,23 @@ class TestDownloadQueue(BaseIntegrationsTest):
         self.assertEqual(resp.json()["profiles"][0]["name"], "HD")
 
 
+def fake_image_client(body=b"", status=200, error=None):
+    """Stands in for httpx.AsyncClient as imgproxy uses it: a streamed GET."""
+    response = MagicMock(status_code=status)
+
+    async def chunks():
+        yield body
+    response.aiter_bytes = chunks
+    stream = MagicMock()
+    stream.__aenter__ = AsyncMock(return_value=response, side_effect=error)
+    stream.__aexit__ = AsyncMock(return_value=False)
+    client = AsyncMock()
+    client.stream = MagicMock(return_value=stream)
+    client.__aenter__ = AsyncMock(return_value=client)
+    client.__aexit__ = AsyncMock(return_value=False)
+    return client
+
+
 class TestImgProxy(BaseIntegrationsTest):
     def setUp(self):
         super().setUp()
@@ -570,14 +587,7 @@ class TestImgProxy(BaseIntegrationsTest):
         _Image.new("RGB", (10, 10), color="red").save(buf, format="PNG")
         fake_image_bytes = buf.getvalue()
 
-        mock_resp = MagicMock()
-        mock_resp.status_code = 200
-        mock_resp.content = fake_image_bytes
-
-        mock_async_client = AsyncMock()
-        mock_async_client.get = AsyncMock(return_value=mock_resp)
-        mock_async_client.__aenter__ = AsyncMock(return_value=mock_async_client)
-        mock_async_client.__aexit__ = AsyncMock(return_value=False)
+        mock_async_client = fake_image_client(fake_image_bytes)
 
         with patch.object(integrations_module.httpx, "AsyncClient", return_value=mock_async_client), \
              patch.object(integrations_module.os.path, "exists", return_value=False):
@@ -586,10 +596,7 @@ class TestImgProxy(BaseIntegrationsTest):
         self.assertEqual(resp.headers["content-type"], "image/jpeg")
 
     def test_remote_fetch_exception_then_404(self):
-        mock_async_client = AsyncMock()
-        mock_async_client.get = AsyncMock(side_effect=Exception("network down"))
-        mock_async_client.__aenter__ = AsyncMock(return_value=mock_async_client)
-        mock_async_client.__aexit__ = AsyncMock(return_value=False)
+        mock_async_client = fake_image_client(error=Exception("network down"))
         with patch.object(integrations_module.httpx, "AsyncClient", return_value=mock_async_client):
             resp = self.client.get("/api/v1/integrations/imgproxy?url=https://image.tmdb.org/t/p/original/missing.png")
         self.assertEqual(resp.status_code, 404)
@@ -631,13 +638,7 @@ class TestImgProxy(BaseIntegrationsTest):
         self.assertEqual(resp.status_code, 404)
 
     def test_processing_failure_returns_500(self):
-        mock_resp = MagicMock()
-        mock_resp.status_code = 200
-        mock_resp.content = b"not a real image"
-        mock_async_client = AsyncMock()
-        mock_async_client.get = AsyncMock(return_value=mock_resp)
-        mock_async_client.__aenter__ = AsyncMock(return_value=mock_async_client)
-        mock_async_client.__aexit__ = AsyncMock(return_value=False)
+        mock_async_client = fake_image_client(b"not a real image")
         with patch.object(integrations_module.httpx, "AsyncClient", return_value=mock_async_client):
             resp = self.client.get("/api/v1/integrations/imgproxy?url=https://image.tmdb.org/t/p/original/bad.png")
         self.assertEqual(resp.status_code, 500)

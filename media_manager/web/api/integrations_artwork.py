@@ -16,7 +16,8 @@ from fastapi.responses import Response
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from media_manager.database import get_async_db
-from media_manager.models import IntegrationConfig, MediaItem, ArtworkCache, MetadataCache, MovieCastCache
+from media_manager.web.api.auth import get_current_active_user
+from media_manager.models import User, IntegrationConfig, MediaItem, ArtworkCache, MetadataCache, MovieCastCache
 
 from media_manager.web.api import integrations as _core
 
@@ -28,6 +29,43 @@ router = _core.router
 CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "media_manager", "imgproxy")
 os.makedirs(CACHE_DIR, exist_ok=True)
 IN_MEMORY_THUMB_CACHE: Dict[str, bytes] = {}
+
+IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
+MAX_THUMB_CACHE_ENTRIES = 500
+MAX_DISK_CACHE_FILES = 5000
+# Every size the frontend asks for; other requests are rounded up so they cannot
+# mint unlimited cache entries.
+_THUMB_WIDTHS = (250, 300, 350, 400, 600, 1200)
+_THUMB_HEIGHTS = (150, 200, 225, 300, 380, 400, 500, 600)
+_PRUNE_EVERY_WRITES = 100
+_disk_writes = 0
+
+
+def _snap_size(w: int, h: int) -> Tuple[int, int]:
+    return (next((s for s in _THUMB_WIDTHS if s >= w), _THUMB_WIDTHS[-1]),
+            next((s for s in _THUMB_HEIGHTS if s >= h), _THUMB_HEIGHTS[-1]))
+
+
+def _remember_thumb(key: str, data: bytes) -> None:
+    cache = _core.IN_MEMORY_THUMB_CACHE
+    cache[key] = data
+    while len(cache) > MAX_THUMB_CACHE_ENTRIES:
+        cache.pop(next(iter(cache)), None)
+
+
+def _prune_disk_cache(cache_dir: str, max_files: Optional[int] = None) -> None:
+    """Blocking. Drop the oldest thumbnails once the folder holds more than max_files."""
+    limit = MAX_DISK_CACHE_FILES if max_files is None else max_files
+    try:
+        thumbs = [e for e in os.scandir(cache_dir) if e.name.endswith(".jpg") and e.is_file()]
+        if len(thumbs) <= limit:
+            return
+        thumbs.sort(key=lambda e: e.stat().st_mtime)
+        for entry in thumbs[:len(thumbs) - limit]:
+            os.remove(entry.path)
+    except OSError as e:
+        logger.warning(f"Could not prune the thumbnail cache: {e}")
 
 
 def _read_file_bytes(path: str) -> Optional[bytes]:
@@ -52,6 +90,10 @@ def _resize_and_cache_thumbnail(image_bytes: bytes, w: int, h: int, cache_path: 
     try:
         with open(cache_path, "wb") as f:
             f.write(thumb_bytes)
+        global _disk_writes
+        if _disk_writes % _PRUNE_EVERY_WRITES == 0:
+            _prune_disk_cache(os.path.dirname(cache_path))
+        _disk_writes += 1
     except Exception:
         pass
 
@@ -116,6 +158,19 @@ def _is_allowed_remote_image_url(url: str) -> bool:
     return host in ALLOWED_IMGPROXY_HOSTS
 
 
+async def _fetch_capped(client: httpx.AsyncClient, url: str) -> Optional[bytes]:
+    """GET an image, giving up as soon as the body passes MAX_IMAGE_BYTES."""
+    async with client.stream("GET", url) as resp:
+        if resp.status_code != 200:
+            return None
+        body = bytearray()
+        async for chunk in resp.aiter_bytes():
+            body += chunk
+            if len(body) > MAX_IMAGE_BYTES:
+                return None
+        return bytes(body)
+
+
 @router.get("/imgproxy")
 @router.head("/imgproxy")
 async def image_proxy_cache(
@@ -140,9 +195,12 @@ async def image_proxy_cache(
         if url.startswith("/api/v1/integrations/serve-local-art?path="):
             target_file = unquote(url.split("path=", 1)[1])
         local_image = _core._resolved_allowed_image_path(target_file)
-        if not local_image:
+        # Checked on the resolved path, so a "poster.png" link to another file is refused.
+        if (not local_image or not local_image.lower().endswith(IMAGE_EXTENSIONS)
+                or os.path.getsize(local_image) > MAX_IMAGE_BYTES):
             raise HTTPException(status_code=404, detail="Image not found or failed to load")
 
+    w, h = _snap_size(w, h)
     cache_key = hashlib.md5(f"{url}:{w}:{h}".encode("utf-8")).hexdigest()
     cache_path = os.path.join(_core.CACHE_DIR, f"{cache_key}.jpg")
 
@@ -158,7 +216,7 @@ async def image_proxy_cache(
     # can't stall the single event loop the rest of the app's requests share.
     data = await asyncio.to_thread(_read_file_bytes, cache_path)
     if data is not None:
-        _core.IN_MEMORY_THUMB_CACHE[cache_key] = data
+        _remember_thumb(cache_key, data)
         return Response(
             content=data,
             media_type="image/jpeg",
@@ -170,9 +228,7 @@ async def image_proxy_cache(
     if url.startswith("http://") or url.startswith("https://"):
         try:
             async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
-                resp = await client.get(url)
-                if resp.status_code == 200:
-                    image_bytes = resp.content
+                image_bytes = await _fetch_capped(client, url)
         except Exception as e:
             logging.warning(f"imgproxy remote fetch failed for {url}: {e}")
     else:
@@ -188,7 +244,7 @@ async def image_proxy_cache(
         # it (and the resulting disk-cache write) in a worker thread instead.
         thumb_bytes = await asyncio.to_thread(_resize_and_cache_thumbnail, image_bytes, w, h, cache_path)
 
-        _core.IN_MEMORY_THUMB_CACHE[cache_key] = thumb_bytes
+        _remember_thumb(cache_key, thumb_bytes)
 
         return Response(
             content=thumb_bytes,
@@ -277,8 +333,8 @@ def _build_title_candidates(title: str, path: Optional[str] = None) -> Tuple[Lis
 async def get_media_artwork(
     title: str = Query(..., min_length=1),
     type: str = Query("movie", description="'movie' or 'tv'"),
-    tmdb_id: Optional[str] = Query(None),
-    tvdb_id: Optional[str] = Query(None),
+    tmdb_id: Optional[int] = Query(None),
+    tvdb_id: Optional[int] = Query(None),
     path: Optional[str] = Query(None),
     db: AsyncSession = Depends(get_async_db)
 ):
@@ -486,9 +542,13 @@ async def get_media_metadata(
     year: Optional[int] = None,
     tmdb_id: Optional[int] = None,
     path: Optional[str] = None,
-    db: AsyncSession = Depends(get_async_db)
+    db: AsyncSession = Depends(get_async_db),
+    user: User = Depends(get_current_active_user)
 ):
-    return await _get_media_metadata_impl(title, type, year, tmdb_id, path, db)
+    result = await _get_media_metadata_impl(title, type, year, tmdb_id, path, db)
+    result = {**result, "metadata": dict(result["metadata"])}  # the original is cached
+    await _core.redact_requesters(db, user, [result["metadata"]])
+    return result
 
 async def _get_media_metadata_impl(
     title: str,

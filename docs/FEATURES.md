@@ -4,7 +4,7 @@ The full feature list. The [home page](index.md) covers the main ones.
 
 ## Web portal
 
-Single page app with a text top nav (Library, Find, Requests, Calendar, Help, and Admin for operators). On a phone the bottom bar has five tabs (Library, Find, Requests, Calendar, More); More holds theme, change password, Help, the admin pages, and sign out, and the top bar slides away as you scroll down. On a phone, Library shows a two-column poster grid; resolution, sort (title, recently added, largest, best quality) and the Scoring Guide sit behind one Filter chip that opens a bottom sheet and names what's active (for example "Filter · 4K"), and a "Jump to letter" control replaces the A–Z strip (the strip stays on tablets and desktop). Coming Soon and Search fold their controls into one row and scroll to the results after a search; on Users, Delete is in a ⋯ menu. Touch targets on these views are at least 44px. Library cards on a phone show only poster, resolution and title; the playback line and Plex badge moved to the detail sheet, which also has a Delete File button per file (same typed confirmation). The portal is installable: Add to Home Screen opens it full screen without browser chrome, in the app's colours (the status bar follows the Light/Dark pick), with its content clear of the notch and home indicator. Duplicates lists the biggest recoverable space first and has a sort control (Largest first, Newest, Title). Admin opens Setup, Paths, Users, Playback, Downloads, Duplicates, Cleanup, H.265, and Logs. Light/Dark/System theme modes. Library search, sort and letter live in the URL (`#inventory?q=foo&sort=size&letter=B`), so reload and Back keep your place; an unknown hash falls back to `#inventory`. Keyboard users get a visible accent focus ring, a Skip to content link, and Escape returns focus to the Account or Admin button that opened the menu. Help links show the address of the host you are on. A new admin sees a "Get started" checklist on Library and Setup (connect Radarr and Sonarr, add a library path, create a user, set the request policy); it can be dismissed per browser and collapses to "Setup complete" when done.
+Single page app with a text top nav (Library, Find, Requests, Calendar, Help, and Admin for operators). On a phone the bottom bar has five tabs (Library, Find, Requests, Calendar, More); More holds theme, change password, Help, the admin pages, and sign out, and the top bar slides away as you scroll down. On a phone, Library shows a two-column poster grid; resolution, sort (title, recently added, largest, best quality) and the Scoring Guide sit behind one Filter chip that opens a bottom sheet and names what's active (for example "Filter · 4K"), and a "Jump to letter" control replaces the A–Z strip (the strip stays on tablets and desktop). Coming Soon and Search fold their controls into one row and scroll to the results after a search; on Users, Delete is in a ⋯ menu. Touch targets on these views are at least 44px. Library cards on a phone show only poster, resolution and title; the playback line and Plex badge moved to the detail sheet, which also has a Delete File button per file (same typed confirmation). The portal is installable: Add to Home Screen opens it full screen without browser chrome, in the app's colours (the status bar follows the Light/Dark pick), with its content clear of the notch and home indicator. Duplicates lists the biggest recoverable space first and has a sort control (Largest first, Newest, Title). Admin opens Users, Approvals, Duplicates, Cleanup, H.265, Setup, Paths, Playback, Downloads, Modules, and Logs. Light/Dark/System theme modes. Library search, sort and letter live in the URL (`#inventory?q=foo&sort=size&letter=B`), so reload and Back keep your place; an unknown hash falls back to `#inventory`. Keyboard users get a visible accent focus ring, a Skip to content link, and Escape returns focus to the Account or Admin button that opened the menu. Help links show the address of the host you are on. A new admin sees a "Get started" checklist on Library and Setup (connect Radarr and Sonarr, add a library path, create a user, set the request policy); it can be dismissed per browser and collapses to "Setup complete" when done.
 
 Cinebarn is the product name (it was Reelhouse, and before that Media Manager). The logo (`media_manager/web/static/img/logo.svg`, with a `logo-wordmark.svg` beside it) is a house on a shelf line: a film reel in the gable and a play symbol for a door. `scripts/render_brand.py` rebuilds the SVGs, the PNG icons and the README header images. It is the favicon (SVG, plus a 180px `apple-touch-icon.png` and the 192/512px and maskable install icons in `/manifest.webmanifest`), the header mark (inline, drawn in the theme's accent color), and the sign-in logo.
 
@@ -28,13 +28,13 @@ Streams live structured log events via Server-Sent Events (SSE) and records comp
 
 ## Authentication, roles, and recovery
 
-Password and WebAuthn / Passkey authentication, 2FA (emailed code, or an **authenticator app** with single-use recovery codes, set up under Account > Security; admins can require it for admin accounts and reset a lost one), **Sign in with Plex, Jellyfin, Emby or an OpenID Connect provider** (an admin turns each on, and for OIDC enters the issuer URL, client id and secret; people link their account under Account > Security, or the admin lets new users create requester accounts), forced password reset after an admin-initiated change, and self-service **Forgot Password** recovery (via email verification code). Verification codes expire after 10 minutes and lock after 5 wrong guesses. Changing a password signs out every other session; disabled accounts cannot sign in.
+Password authentication, 2FA (emailed code, or an **authenticator app** with single-use recovery codes, set up under Account > Security; admins can require it for admin accounts and reset a lost one), **Sign in with Plex, Jellyfin, Emby or an OpenID Connect provider** (an admin turns each on, and for OIDC enters the issuer URL, client id and secret; people link their account under Account > Security, or the admin lets new users create requester accounts), forced password reset after an admin-initiated change, and self-service **Forgot Password** recovery (via email verification code). Verification codes expire after 10 minutes and lock after 5 wrong guesses. Changing a password signs out every other session; disabled accounts cannot sign in. Ten wrong passwords in 10 minutes block a username for a while; new passwords need at least 10 characters, and changing your own email, phone or 2FA method asks for your password.
 
 **Permissions, approval and quotas**: each user has a set of permissions (add titles, auto-approve, manage requests, manage library, transcode, manage users, admin). Admins hold all of them. A user without auto-approve gets a pending request instead of an immediate add; a user with "manage requests" approves or declines it, the requester is emailed, and approval adds the title to Radarr or Sonarr with the options chosen at request time. Optional movie and TV request quotas (per rolling window, with per-user overrides) return a clear error once reached; admins and request managers are exempt. Existing users keep adding directly after an upgrade. The UI covers it: an Approvals page (permission-gated, with a pending-count badge, approve, and decline with a reason), a Role preset (Requester, Trusted, Moderator, Admin, or Custom to show the individual permission checkboxes) and quota overrides in the user editor (Save stays pinned at the bottom of the sheet; the list gets a search box above 10 users), a "New-user defaults and quotas" panel, and Pending/Declined badges in My Requests.
 
 ## Radarr, Sonarr, and SABnzbd integrations
 
-Live queue and download-history dashboards, one-click add to Radarr/Sonarr, and Recyclarr/TRaSH Guides custom-format sync.
+Live queue and download-history dashboards, and one-click add to Radarr/Sonarr.
 
 ## Coming soon (movies and TV)
 
@@ -68,7 +68,7 @@ For 2FA login codes and password recovery.
 
 ## Download-stack alerts
 
-Admins get one email when Radarr, Sonarr, or SABnzbd stops responding or Radarr/Sonarr can't reach its download client, and one when it recovers. The status shows on Admin > Integrations.
+Admins get one email when Radarr, Sonarr, or SABnzbd stops responding or Radarr/Sonarr can't reach its download client, and one when it recovers. The status shows on Admin > Setup.
 
 ## Playback tracking (Plex, Emby, Jellyfin)
 
@@ -88,7 +88,7 @@ Converts h264/XviD files to HEVC on the host's GPU (NVIDIA NVENC by default; Int
 
 ## Switchable modules
 
-Run the portal alone (library, search, requests, users) and turn off what you do not use: H.265 migration, cleanup and duplicates, playback sync, and the download queue with its alerts. Admins toggle them under Admin, Setup, Optional modules with no restart; `MM_DISABLED_FEATURES` forces modules off at deploy time. Everything is on by default. See [configuration](configuration.md#switchable-modules).
+Run the portal alone (library, search, requests, users) and turn off what you do not use: H.265 migration, cleanup and duplicates, playback sync, and the download queue with its alerts. Admins toggle them under Admin, Modules with no restart; `MM_DISABLED_FEATURES` forces modules off at deploy time. Everything is on by default. See [configuration](configuration.md#switchable-modules).
 
 ## Codec metadata
 
@@ -109,8 +109,9 @@ python3 main.py sync-playback     # Pull play counts/last-played from Plex/Emby/
 python3 main.py redownload-empty  # Preview re-downloading 0-byte library files (--yes to trigger)
 python3 main.py dedupe-preview    # Print the Delete-Worse keep/delete plan per duplicate group (deletes nothing)
 python3 main.py fix-storage-volumes    # Re-resolve each row's storage volume from its path (dry run; --apply writes)
-python3 main.py transcode-worker  # Host H.265 NVENC worker (normally runs as media-manager-transcoder.service)
+python3 main.py transcode-worker  # Host H.265 worker (normally runs as media-manager-transcoder.service)
 bash scripts/fix_permissions.sh    # Report root-owned library files (sudo ... --apply to give them back to the media user)
 bash scripts/run_tests.sh         # Run the automated test suite (isolated DB)
 python3 main.py reset-password    # Reset (or create) an admin user's password
+python3 main.py totp-reset <user> # Turn off a user's authenticator app (dry run; --yes applies)
 ```

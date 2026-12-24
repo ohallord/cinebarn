@@ -134,7 +134,7 @@ async def list_playback_items(
     limit: int = Query(200, ge=1, le=5000),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_async_db),
-    user: User = Depends(get_current_active_user),
+    user: User = Depends(get_admin_user),
 ):
     """
     Per-movie/per-episode play stats: a merged play_count/last_played_at
