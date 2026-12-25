@@ -7,6 +7,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 from media_manager.database import Base
+from media_manager.secrets_at_rest import EncryptedSecret
 
 def generate_uuid_str():
     return str(uuid.uuid4())
@@ -165,7 +166,7 @@ class IntegrationConfig(Base):
     id = Column(String(36), primary_key=True, default=generate_uuid_str)
     service_name = Column(String(64), unique=True, nullable=False, index=True)  # 'radarr', 'sonarr', 'sabnzbd', 'fanart'
     api_url = Column(Text, nullable=False)
-    api_key_encrypted = Column(Text, nullable=False)
+    api_key_encrypted = Column(EncryptedSecret, nullable=False)
     enabled = Column(Boolean, nullable=False, default=True)
     status = Column(String(32), nullable=False, default="UNKNOWN")  # 'HEALTHY', 'ERROR'
     last_checked_at = Column(DateTime, nullable=True)

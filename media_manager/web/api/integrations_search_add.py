@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from media_manager.database import get_async_db
 from media_manager.models import IntegrationConfig, User, MediaItem, MetadataCache, AppLogEvent
 from media_manager import permissions as perm
-from media_manager.web.api.auth import admin_totp_blocked, get_current_active_user, require_permission
+from media_manager.web.api.auth import get_current_active_user, require_permission
 from media_manager.web.services import request_status, request_policy
 
 import logging
@@ -199,12 +199,7 @@ async def search_media_local_and_remote(
                 "media_data": media_data
             })
 
-    # Query request user mappings if current user is admin
-    tmdb_req_map, tvdb_req_map = {}, {}
-    # An admin who still has to enrol an authenticator is treated as a non-admin here.
-    sees_requesters = getattr(user, "role", None) == "admin" and not await admin_totp_blocked(db, user)
-    if sees_requesters:
-        tmdb_req_map, tvdb_req_map, _ = await _core._get_request_user_mappings(db)
+    tmdb_req_map, tvdb_req_map, _ = await _core._get_request_user_mappings(db)
 
     # Fetch library IDs to check if they are already added
     radarr_tmdb_ids = set()
@@ -226,12 +221,10 @@ async def search_media_local_and_remote(
 
     # Add Radarr / Sonarr results for missing items
     for remote in remote_results:
-        req_by = None
-        if sees_requesters:
-            if search_type == "movie":
-                req_by = tmdb_req_map.get(remote.get("tmdbId"))
-            else:
-                req_by = tvdb_req_map.get(remote.get("tvdbId"))
+        if search_type == "movie":
+            req_by = tmdb_req_map.get(remote.get("tmdbId"))
+        else:
+            req_by = tvdb_req_map.get(remote.get("tvdbId"))
 
         in_radarr = False
         in_sonarr = False
@@ -270,6 +263,8 @@ async def search_media_local_and_remote(
                 clean_term,
                 len(processed_results),
             )
+
+    await _core.redact_requesters(db, user, processed_results)
 
     return {
         "term": term,

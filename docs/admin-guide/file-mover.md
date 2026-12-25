@@ -19,10 +19,11 @@ TV episodes are matched by series, season and episode and land in the show's `Se
 
 ## Set it up
 
-1. Set `SOURCE_DIRECTORIES` ([configuration](../configuration.md#watcher-folders)).
-2. Install the service with `./install.sh`. It creates `media-manager-watcher.service`.
-3. Give the web app and the watcher the same `WATCHER_HEARTBEAT_TOKEN`, so Admin → Logs can show whether the watcher is alive.
-4. Optional: install [FileBot](https://www.filebot.net/) and set `FILEBOT_SCRIPTS_PATH` if you want files renamed after the move.
+1. Install the service with `./install.sh`. It creates `media-manager-watcher.service`.
+2. Put `SOURCE_DIRECTORIES` ([format](../configuration.md#watcher-folders)) and `MEDIA_DIRECTORIES` in `/etc/media-manager/watcher.env`. The service does not read `.env`. See [watcher settings](../INSTALL.md#watcher-settings).
+3. If the portal serves on 8088 (a clone install), also set `WATCHER_HEARTBEAT_URL=http://127.0.0.1:8088/api/v1/watcher/heartbeat` there; the default is port 18088. Then run `sudo systemctl restart media-manager-watcher`.
+4. Give the web app and the watcher the same `WATCHER_HEARTBEAT_TOKEN`, so Admin → Logs can show whether the watcher is alive.
+5. Optional: install [FileBot](https://www.filebot.net/) and set `FILEBOT_SCRIPTS_PATH` if you want files renamed after the move.
 
 Follow it live with `journalctl -u media-manager-watcher -f`, or open **Admin → Logs**.
 

@@ -13,7 +13,7 @@ from media_manager.config import INITIAL_ADMIN_USER, INITIAL_ADMIN_PASSWORD
 from media_manager.web.services import auth_challenges, totp
 from media_manager.web.services.rate_limit import SlidingWindowLimiter, enforce, pad_to_floor
 from media_manager.web.services.auth import (
-    hash_password, verify_password, create_access_token, decode_access_token
+    MIN_PASSWORD_LENGTH, hash_password, verify_password, create_access_token, decode_access_token
 )
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -139,11 +139,14 @@ def require_permission(flag: int):
         return user
     return _require_permission
 
+import asyncio
 import secrets
 import logging
 import time
 
 logger = logging.getLogger(__name__)
+
+_DUMMY_HASH = hash_password(secrets.token_hex(16))
 
 # One-time codes for 2FA login and password reset live in the database
 # (web/services/auth_challenges.py), not in this process, so any portal replica can
@@ -166,6 +169,9 @@ _verify_ip_limiter = SlidingWindowLimiter(60, 60)
 _verify_token_limiter = SlidingWindowLimiter(10, 60)
 # Code checks for a signed-in user (enrol, disable, regenerate), keyed by user id.
 _totp_user_limiter = SlidingWindowLimiter(20, 60)
+# Password sign-ins per direct peer (the whole ingress, when there is one), so generous.
+# The hard limit (wrong passwords per username) is in the database.
+_login_ip_limiter = SlidingWindowLimiter(120, 60)
 
 
 def reset_rate_limiters() -> None:
@@ -176,7 +182,7 @@ def reset_rate_limiters() -> None:
     from media_manager.web.api import oidc_signin
     oidc_signin.reset_limiters()
     for lim in (_forgot_ip_limiter, _forgot_user_limiter, _verify_ip_limiter, _verify_token_limiter,
-                _totp_user_limiter):
+                _totp_user_limiter, _login_ip_limiter):
         lim.reset()
 
 
@@ -214,7 +220,6 @@ async def second_factor_challenge(db: AsyncSession, user: User) -> Optional[dict
         # Without this the code was generated and never sent.
         if user.email and user.two_factor_method in ("email", "phone"):
             from media_manager.web.services.email import send_email_notification
-            import asyncio
             logging.info(f"[2FA_CODE] Verification code for user {user.username} sent via email")
             asyncio.create_task(send_email_notification(
                 user.email,
@@ -234,6 +239,8 @@ async def second_factor_challenge(db: AsyncSession, user: User) -> Optional[dict
 
 @router.post("/login")
 async def login(req: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_async_db)):
+    enforce(_login_ip_limiter, _client_ip(request))
+    attempt = await auth_challenges.reserve_password_attempt(db, "login_fail", req.username)
     result = await db.execute(select(User).where(User.username == req.username))
     user = result.scalar_one_or_none()
 
@@ -257,8 +264,12 @@ async def login(req: LoginRequest, request: Request, response: Response, db: Asy
         await db.commit()
         await db.refresh(user)
 
-    if not user or not user.password_hash or not verify_password(user.password_hash, req.password):
+    # Unknown and password-less accounts cost one argon2 verify too, so timing does not name them.
+    stored = user.password_hash if user else None
+    matches = await asyncio.to_thread(verify_password, stored or _DUMMY_HASH, req.password)
+    if not stored or not matches:
         raise HTTPException(status_code=401, detail="Invalid username or password")
+    await auth_challenges.release(db, attempt)
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
 
@@ -443,6 +454,14 @@ class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str
 
+async def check_current_password(db: AsyncSession, user: User, password: Optional[str]) -> None:
+    """Re-check a signed-in user's password before a sensitive change. 400 or 429."""
+    attempt = await auth_challenges.reserve_password_attempt(db, "chpw_fail", user.id)
+    if not user.password_hash or not await asyncio.to_thread(verify_password, user.password_hash, password or ""):
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    await auth_challenges.release(db, attempt)
+
+
 @router.post("/change-password")
 async def change_password(
     req: ChangePasswordRequest,
@@ -454,11 +473,11 @@ async def change_password(
     """
     Allows the currently logged in user to change their password.
     """
-    if not user.password_hash or not verify_password(user.password_hash, req.current_password):
-        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    await check_current_password(db, user, req.current_password)
 
-    if not req.new_password or len(req.new_password.strip()) < 4:
-        raise HTTPException(status_code=400, detail="New password must be at least 4 characters long")
+    if not req.new_password or len(req.new_password.strip()) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400,
+                            detail=f"New password must be at least {MIN_PASSWORD_LENGTH} characters long")
 
     user.password_hash = hash_password(req.new_password.strip())
     user.must_change_password = False
@@ -498,7 +517,8 @@ async def _forgot_password(req: ForgotPasswordRequest, db: AsyncSession):
     result = await db.execute(select(User).where(User.username == req.username.strip()))
     user = result.scalar_one_or_none()
     generic = {"status": "requires_verification"}
-    if not user:
+    # Accounts made by an external sign-in have no password; email must not create one.
+    if not user or not user.password_hash:
         temp_token = auth_challenges.decoy_token()
         return {**generic, "temp_token": temp_token}
 
@@ -525,7 +545,6 @@ async def _forgot_password(req: ForgotPasswordRequest, db: AsyncSession):
 
     if method == "email" and user.email:
         from media_manager.web.services.email import send_email_notification
-        import asyncio
         asyncio.create_task(send_email_notification(
             user.email,
             "Your Password Reset Code",
@@ -546,18 +565,21 @@ async def reset_password_submit(
         "Invalid or expired reset session.", "Incorrect verification code.",
     )
 
-    if not req.new_password or len(req.new_password.strip()) < 4:
-        raise HTTPException(status_code=400, detail="New password must be at least 4 characters long.")
+    if not req.new_password or len(req.new_password.strip()) < MIN_PASSWORD_LENGTH:
+        raise HTTPException(status_code=400,
+                            detail=f"New password must be at least {MIN_PASSWORD_LENGTH} characters long.")
 
     if not await auth_challenges.consume(db, req.temp_token):
         raise HTTPException(status_code=400, detail="Invalid or expired reset session.")
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    if not user:
+    if not user or not user.password_hash:
         raise HTTPException(status_code=404, detail="User account not found.")
 
     user.password_hash = hash_password(req.new_password.strip())
     user.must_change_password = False
     revoke_sessions(user)
     await db.commit()
+    # The owner proved control of the account: lift any lockout from earlier wrong guesses.
+    await auth_challenges.clear(db, "login_fail", auth_challenges.account_key(user.username))
     return {"status": "success", "message": "Your password has been successfully reset."}

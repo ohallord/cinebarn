@@ -20,6 +20,7 @@ from media_manager.models import (
     ServiceHeartbeat, TranscodeJob,
 )
 from media_manager.quality import calculate_quality_score
+from media_manager.transcode import fsops
 from media_manager.transcode.errors import MAX_ATTEMPTS, classify
 from media_manager.transcode.estimate import estimate_output_bytes
 from media_manager.web.services import transcode_planner as planner
@@ -238,6 +239,19 @@ async def report_progress(db: AsyncSession, job_id: str, worker_id: str, progres
     return {"cancel": False}
 
 
+def check_worker_paths(job, output_path: Optional[str], backup_path: Optional[str],
+                       temp_path: Optional[str] = None) -> None:
+    """The server and recovery later read, rename and delete these paths, so only the
+    ones the worker derives from the source are accepted (fsops.*_path_for)."""
+    if temp_path and temp_path != fsops.temp_path_for(fsops.output_path_for(job.source_path), job.id):
+        raise JobError("temp_path must be this job's partial file beside the source")
+    if output_path and output_path != fsops.output_path_for(job.source_path):
+        raise JobError("output_path must sit beside the source file")
+    if backup_path and (os.path.dirname(backup_path) != os.path.dirname(job.source_path)
+                        or not backup_path.endswith(fsops.BACKUP_SUFFIX)):
+        raise JobError(f"backup_path must be a {fsops.BACKUP_SUFFIX} file beside the source")
+
+
 async def set_phase(db: AsyncSession, job_id: str, worker_id: str, phase: str,
                     paths: Optional[Dict[str, str]] = None) -> TranscodeJob:
     """
@@ -251,6 +265,8 @@ async def set_phase(db: AsyncSession, job_id: str, worker_id: str, phase: str,
         raise JobError(f"Job is {job.state}")
     if PHASE_ORDER.index(phase) < PHASE_ORDER.index(job.phase):
         raise JobError(f"Phase cannot go back from {job.phase} to {phase}")
+    check_worker_paths(job, (paths or {}).get("output_path"), (paths or {}).get("backup_path"),
+                       (paths or {}).get("temp_path"))
     await _touch_worker(db, worker_id)
     if job.state == "claimed":
         job.state = "running"
@@ -327,6 +343,7 @@ async def complete(db: AsyncSession, job_id: str, worker_id: str, payload: Dict[
         raise JobError(f"Job is {job.state}")
 
     output_path = payload["output_path"]
+    check_worker_paths(job, output_path, payload.get("backup_path"))
     probe = payload.get("probe") or {}
     item = (await db.execute(select(MediaItem).where(MediaItem.id == job.media_item_id))).scalar_one_or_none()
     quality_before = item.quality_score if item else 0

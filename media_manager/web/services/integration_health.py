@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from media_manager.integrations.radarr import RadarrClient
 from media_manager.integrations.sabnzbd import SABnzbdClient
 from media_manager.integrations.sonarr import SonarrClient
+from media_manager.secrets_at_rest import UnreadableSecret
 from media_manager.models import IntegrationConfig
 
 logger = logging.getLogger(__name__)
@@ -86,6 +87,12 @@ async def run_health_checks(db: AsyncSession) -> List[str]:
     for config in configs:
         if not config.enabled or not config.api_url:
             _streaks.pop(config.service_name, None)
+            continue
+        if isinstance(config.api_key_encrypted, UnreadableSecret):
+            if config.status != "ERROR":
+                logger.warning(f"[HEALTH] {config.service_name}: its saved key cannot be decrypted.")
+                config.status, config.last_checked_at = "ERROR", datetime.utcnow()
+                await db.commit()
             continue
         try:
             result = await check_service(config)

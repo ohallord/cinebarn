@@ -160,5 +160,31 @@ class TestFeatureFlagsDriveUi(unittest.TestCase):
         self.assertIn("featureEnabled(d)", js)
 
 
+class TestAdminRailFixed(unittest.TestCase):
+    """Regression tests for the hidden Admin rail bug (fix-admin-rail-hidden)."""
+
+    def setUp(self):
+        self.html = _read("index.html")
+        self.css = _read("css", "main.css")
+        self.desktop = "\n".join(_media_blocks(self.css, "min-width: 701px"))
+
+    def test_navigate_to_toggles_open_on_admin_pages(self):
+        """navigateTo() must use classList.toggle('open', …) not classList.remove('open')."""
+        # Must NOT unconditionally remove 'open'
+        self.assertNotIn("adminNav.classList.remove('open')", self.html,
+                         "navigateTo still calls classList.remove('open') unconditionally")
+        # Must toggle 'open' from the same boolean used for hidden
+        self.assertIn("classList.toggle('open'", self.html,
+                      "navigateTo does not call classList.toggle('open', …)")
+
+    def test_desktop_rail_does_not_overlay_content(self):
+        """@media (min-width: 701px) must push .main-content right when the rail is open."""
+        self.assertRegex(
+            self.desktop,
+            r"#admin-nav\.open\s*~\s*\.main-content\s*\{[^}]*margin-left\s*:\s*15rem",
+            "@media (min-width: 701px) missing '#admin-nav.open ~ .main-content { margin-left: 15rem }'"
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

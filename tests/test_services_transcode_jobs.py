@@ -16,6 +16,7 @@ from media_manager.models import (
 )
 from media_manager.transcode.errors import classify
 from media_manager.transcode.protocol import PROTOCOL_VERSION, is_compatible
+from media_manager.transcode import fsops
 from media_manager.web.services import transcode_jobs as jobs
 
 W = "worker-1"
@@ -233,9 +234,11 @@ class TestLifecycle(JobTestBase):
             _db(lambda db: jobs.report_progress(db, job.id, "intruder"))
         with self.assertRaises(jobs.JobError):
             _db(lambda db: jobs.report_progress(db, "missing", W))
-        _db(lambda db: jobs.set_phase(db, job.id, W, "installing", {"temp_path": "/t", "output_path": "/o"}))
+        output = fsops.output_path_for(job.source_path)
+        temp = fsops.temp_path_for(output, job.id)
+        _db(lambda db: jobs.set_phase(db, job.id, W, "installing", {"temp_path": temp, "output_path": output}))
         row = self._job(job.id)
-        self.assertEqual((row.phase, row.temp_path, row.output_path), ("installing", "/t", "/o"))
+        self.assertEqual((row.phase, row.temp_path, row.output_path), ("installing", temp, output))
         with self.assertRaises(jobs.JobError):
             _db(lambda db: jobs.set_phase(db, job.id, W, "encoding"))  # backwards
         with self.assertRaises(jobs.JobError):
@@ -325,8 +328,9 @@ class TestLifecycle(JobTestBase):
         session = SyncSessionLocal()
         try:
             self.assertEqual(jobs.swap_locked_sync(session), {"item_ids": set(), "output_paths": set()})
-            _db(lambda db: jobs.set_phase(db, job.id, W, "swapping", {"output_path": "/new.mkv"}))
-            self.assertEqual(jobs.swap_locked_sync(session), {"item_ids": {item}, "output_paths": {"/new.mkv"}})
+            output = fsops.output_path_for(job.source_path)
+            _db(lambda db: jobs.set_phase(db, job.id, W, "swapping", {"output_path": output}))
+            self.assertEqual(jobs.swap_locked_sync(session), {"item_ids": {item}, "output_paths": {output}})
         finally:
             session.close()
 
@@ -353,9 +357,9 @@ class TestComplete(JobTestBase):
         _db(add_stat)
 
         payload = {"output_path": new_path, "output_size": 3_750_000_000, "output_hash": "abc",
-                   "backup_path": "/b", "probe": self.PROBE, "verify": {"ok": True}}
+                   "backup_path": fsops.backup_path_for(job.source_path), "probe": self.PROBE, "verify": {"ok": True}}
         done = _db(lambda db: jobs.complete(db, job.id, W, payload))
-        self.assertEqual((done.state, done.phase, done.output_hash, done.backup_path), ("done", "done", "abc", "/b"))
+        self.assertEqual((done.state, done.phase, done.output_hash, done.backup_path), ("done", "done", "abc", payload["backup_path"]))
 
         async def rows(db):
             return (await db.execute(select(MediaItem).where(MediaItem.path.like(self.tmp + "%")))).scalars().all()
@@ -383,7 +387,7 @@ class TestComplete(JobTestBase):
         self.assertEqual(listed["items"][0]["saved_bytes"], 4_250_000_000)
 
     def test_complete_without_probe_and_rejections(self):
-        item = self._seed("a.mkv")
+        item = self._seed("gone.mp4")
         _db(lambda db: jobs.enqueue(db, [item], pilot=False))
         self._control()
         job = self._claim()
@@ -391,7 +395,7 @@ class TestComplete(JobTestBase):
             _db(lambda db: jobs.complete(db, "missing", W, {"output_path": "/x"}))
         with self.assertRaises(jobs.JobError):
             _db(lambda db: jobs.complete(db, job.id, "intruder", {"output_path": "/x"}))
-        done = _db(lambda db: jobs.complete(db, job.id, W, {"output_path": os.path.join(self.tmp, "gone.mkv"),
+        done = _db(lambda db: jobs.complete(db, job.id, W, {"output_path": fsops.output_path_for(job.source_path),
                                                             "output_size": 5}))
         self.assertEqual(done.state, "done")
         _db(self._reset)

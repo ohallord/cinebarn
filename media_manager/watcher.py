@@ -16,7 +16,8 @@ processing_files = set()
 processing_lock = threading.Lock()
 
 class MediaHandler(FileSystemEventHandler):
-    def __init__(self, to_dir, media_type):
+    def __init__(self, to_dir, media_type, from_dir=None):
+        self.from_dir = from_dir
         self.to_dir = to_dir
         self.media_type = media_type
 
@@ -95,7 +96,7 @@ class MediaHandler(FileSystemEventHandler):
 
             logging.info(f"[STABLE] File {file_path} is ready and stable (size: {current_size / (1024**2):.2f} MB). Proceeding...")
 
-            if move_if_better(file_path, self.to_dir, self.media_type):
+            if move_if_better(file_path, self.to_dir, self.media_type, source_root=self.from_dir):
                 new_path = os.path.join(self.to_dir, os.path.basename(file_path))
                 renamed_paths = run_filebot_artwork(new_path)
                 if not renamed_paths:
@@ -150,7 +151,7 @@ def start_watching():
             continue
             
         logging.info(f"Setting up watch on {from_dir} -> {to_dir} ({m_type})")
-        handler = MediaHandler(to_dir, m_type)
+        handler = MediaHandler(to_dir, m_type, from_dir=from_dir)
         observer.schedule(handler, from_dir, recursive=True)
         
     observer.start()

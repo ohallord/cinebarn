@@ -4,26 +4,58 @@ User-visible changes to Cinebarn should be recorded here. The layout follows [Ke
 
 ## [Unreleased]
 
-### Changed
+### Fixed
 
-- Docs now match shipped behaviour: Approvals and permission editing are in the UI, H.265 can use NVENC, QSV, VAAPI or software, and pending 2FA codes are stored in the database.
-- Renamed the project from Media Manager to Reelhouse, with a new logo, icons, and accessible light and dark colours. The repository moved to `github.com/ohallord/reelhouse`; GitHub redirects the old repository URL, but the old docs URL does not redirect.
-- Filled in the response-time target (CONTRIBUTING), the backup-admin note (GOVERNANCE), and the vision and plans (ROADMAP).
+- Docker: `/config` is created and owned by the app user, so a new named volume is writable.
+- `.env.example`: `SOURCE_DIRECTORIES` is quoted, so `source .env` keeps the JSON intact.
+- Removed the passkey button from the sign-in card; passkey sign-in was never available.
+- Documentation corrections, including how stored credentials are protected.
+
+### Security
+
+- Integration API keys, tokens and the SMTP password are now encrypted in the database with a key derived from `JWT_SECRET`. Existing rows are encrypted when the web app starts. After a downgrade, or if `JWT_SECRET` changes, enter them again.
+
+## Releases after v1.46.1, up to v1.66.5
 
 ### Added
 
-- `GOVERNANCE.md`, `ROADMAP.md`, and `docs/THREAT_MODEL.md` (threat model and incident response).
-- A first-contribution section in `CONTRIBUTING.md`, and Discussions and security links in the issue chooser.
-- Dependabot updates for pip, Docker, and GitHub Actions.
-- A CI job that checks dependency licenses and uploads a CycloneDX SBOM.
+- Sign-in with Plex, Jellyfin, Emby or an OpenID Connect provider, and authenticator-app (TOTP) second step with recovery codes.
+- Per-user permissions, a request approval queue and request quotas, with an Approvals page and role presets.
+- Email when a requested title becomes available.
+- Optional modules (H.265, cleanup, playback, downloads) that can be switched off.
+- H.265 encoders for Intel QSV, VAAPI and software x265. QSV and VAAPI are untested on real hardware.
+- Several portal replicas on Postgres.
+- Phone layout with a bottom tab bar, library filter sheet, and Add to Home Screen install.
+- Collection progress in title details, and a Plex/Emby/Jellyfin setup form.
+- `GOVERNANCE.md`, `ROADMAP.md`, `docs/THREAT_MODEL.md`, a documentation site, Dependabot, and a license check with SBOM in CI.
+
+### Changed
+
+- The product is now Cinebarn (formerly Media Manager, then briefly Reelhouse), with a new logo and colors. The repository is `github.com/ohallord/cinebarn`.
+- Grouped admin navigation, a Modules page, a first-run checklist, and accessibility fixes for contrast, focus and touch targets.
+- The container image uses Python 3.15. Python 3.11 is still the minimum.
+- Daily log retention, which only reports what it would delete until `LOG_RETENTION_DRY_RUN=false`.
 
 ### Fixed
 
-- The public docs, issue and PR templates, and the README now name the product Cinebarn and link `github.com/ohallord/cinebarn`. The old `reelhouse` links still redirect.
+- TV episodes are filed into season folders, duplicates group by series, and Delete-Worse keeps the organized copy.
+- The watcher can share the portal's SQLite database (`MM_DB_PATH`), and `install.sh` runs it under the repo's virtualenv.
+- The storage volume is checked before deletes and purges.
+- Two-factor codes for users set to phone are emailed, since there is no SMS sender.
+
+### Security
+
+- Password guessing is limited per username, new passwords need 10 characters, and changing your own contact details or 2FA method asks for the password.
+- Framing is refused, API docs are off, HTTPS responses carry HSTS, API keys are not forwarded on cross-host redirects, and SMTP TLS is verified.
+- Symlinked sources, traversal names and stray worker paths are refused; host and requester details are hidden from non-admins.
+- Closed findings on password-reset brute force, stored XSS, the default JWT secret and queue authorization.
+- Password changes revoke older sessions, disabled users are blocked, and there are no default Postgres credentials or watcher token.
+- Search no longer shows host file paths to non-admins, and admin and request checks are enforced on the server.
+- H.265 worker crash recovery only touches files inside configured folders.
 
 ## Version tags through v1.46.1
 
-The table lists recorded version tags through v1.46.1, newest first, in the order they were listed. Later tags are omitted until their notes are checked.
+The table lists recorded version tags through v1.46.1, newest first, in the order they were listed. Later releases are summarized above, without per-tag notes.
 
 What was checked for each row: the tag exists, and its tag commit is a version bump. The date is the recorded tag-commit time, copied as stored. It is not a release announcement. GitHub had no releases for these tags when this file was drafted. One value, v1.24.2, is stored with a `-06:00` offset. The others use `+00:00`. None of those strings were rewritten.
 

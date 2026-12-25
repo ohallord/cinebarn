@@ -22,6 +22,9 @@ from media_manager.config import JWT_SECRET, JWT_ALGORITHM, JWT_EXPIRATION_HOURS
 
 ph = PasswordHasher()
 
+# Applies when a password is set; existing shorter passwords keep working.
+MIN_PASSWORD_LENGTH = 10
+
 def hash_password(password: str) -> str:
     return ph.hash(password)
 
