@@ -110,7 +110,7 @@ rest runs on defaults: SQLite database, no external integrations configured.
 | `LOG_RETENTION_DRY_RUN` | `true` | While `true` the sweep only logs how many rows it would delete. Set `false` to delete |
 | `WATCHER_HEARTBEAT_URL` | `http://127.0.0.1:18088/api/v1/watcher/heartbeat` | Watcher only: where the heartbeat is sent (comma-separated for several). 18088 is a Kubernetes NodePort; for a portal on the default port use 8088 |
 | `WATCHER_HEARTBEAT_HTTP` | `1` | Watcher only: `0` turns the HTTP heartbeat off |
-| `WATCHER_HEARTBEAT_TLS_VERIFY` | `false` | Watcher only: `true` verifies the portal's certificate when the URL is https |
+| `WATCHER_HEARTBEAT_TLS_VERIFY` | `true` | Watcher only: verifies the portal's certificate when the URL is https; `false` turns it off (self-signed) |
 | `UID` / `GID` | `1000` / `1000` | Watcher only: owner given to files the mover places in the library |
 | `MM_DISABLED_FEATURES` | empty | Comma-separated optional modules to force off (`transcode,cleanup,playback,downloads`) |
 | `INITIAL_ADMIN_USER` | `admin` | Bootstrap admin username (created on first login attempt if no users exist) |
