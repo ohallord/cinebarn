@@ -27,7 +27,7 @@ With a password, plus an emailed code or an authenticator app as an optional sec
 
 ## Can it delete my files?
 
-Only after an admin acts. Delete-Worse has a dry run. The cleanup wizard suggests and waits for confirmation. The mover truncates a source download after a verified copy, which is how it frees the space.
+Library deletions need an admin's confirmation: Delete-Worse has a dry run, and the cleanup wizard suggests and waits. Two automated jobs you turn on also remove data. The mover empties a source download after a verified copy, and H.265 conversion replaces originals and deletes the kept copies after the retention period.
 
 ## Why does the mover truncate instead of delete?
 
@@ -55,4 +55,4 @@ Use `bash scripts/run_tests.sh`. It points `DB_PATH` at a throwaway file so test
 
 ## Where do I ask questions or report bugs?
 
-Questions go to [Discussions](https://github.com/ohallord/cinebarn/discussions). Bugs and feature requests go to [Issues](https://github.com/ohallord/cinebarn/issues). Security problems follow the [security policy](https://github.com/ohallord/cinebarn/security/policy).
+Questions go to [Discussions](https://github.com/ohallord/cinebarn/discussions). Bugs and feature requests go to [Issues](https://github.com/ohallord/cinebarn/issues). For anything else, email [support@cinebarn.io](mailto:support@cinebarn.io). Report security problems privately: follow the [security policy](https://github.com/ohallord/cinebarn/security/policy) or email [security@cinebarn.io](mailto:security@cinebarn.io).

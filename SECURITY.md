@@ -30,5 +30,5 @@ In scope: the Python backend (`media_manager/`), the web interface (`media_manag
 
 Out of scope:
 
-- deployments that ignore the hardening guidance in [the install guide](docs/INSTALL.md), for example an exposed instance with default settings;
+- deployments that ignore the warnings in [the install guide](docs/INSTALL.md), for example an instance exposed to the internet without HTTPS;
 - vulnerabilities in third-party services Cinebarn integrates with, such as Plex, Jellyfin, Sonarr or Radarr.

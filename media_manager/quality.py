@@ -242,7 +242,7 @@ def parse_path_qualities(path: str) -> dict:
     name = path.lower()
     
     # Source / Release Type Detection
-    source = "web-dl"  # default fallback
+    source = None
     if "remux" in name:
         source = "remux"
     elif "bluray" in name or "bdrip" in name or "brrip" in name:
@@ -257,6 +257,8 @@ def parse_path_qualities(path: str) -> dict:
         source = "dvd"
     elif _is_cam_or_telesync_release(name):
         source = "cam"
+    source_tagged = source is not None
+    source = source or "web-dl"  # default fallback
         
     # HDR / Color Space. "dv" is a release tag, not a substring: "dvdrip" and
     # temp dirs like mm_proc_file_dv12 must stay SDR.
@@ -276,7 +278,26 @@ def parse_path_qualities(path: str) -> dict:
     # Repack / Proper
     repack = "repack" in name or "proper" in name
         
-    return {"source": source, "hdr": hdr, "repack": repack}
+    return {"source": source, "hdr": hdr, "repack": repack, "source_tagged": source_tagged}
+
+def comparable_path_attrs(new_path: str, existing_path: str, existing_hdr_format: Optional[str] = None) -> dict:
+    """Path attributes of a new file, for comparing it with an existing copy.
+
+    Renaming strips release tags, so an existing name without them says nothing
+    about its source or HDR. The new file then gets no credit above the default
+    for tags the old one can't show (penalties still apply). HDR counts when
+    the old file was probed as SDR.
+    """
+    new = parse_path_qualities(new_path)
+    old = parse_path_qualities(existing_path)
+    if not old["source_tagged"]:
+        if new["source"] in ("remux", "bluray"):
+            new["source"] = "web-dl"
+        new["repack"] = False
+    if old["hdr"] == "sdr" and existing_hdr_format != "sdr" and new["hdr"] != "dv":
+        new["hdr"] = "sdr"
+    return new
+
 
 # Bits a codec needs for the same picture quality, relative to h264 (1.0).
 # Feeds the bitrate tie-breaker so an HEVC file at half its h264 source's
@@ -310,7 +331,8 @@ def effective_bitrate(bitrate: int, video_codec: Optional[str] = None, video_bit
 
 
 def calculate_quality_score(resolution: str, height: int, audio_codec: str, audio_channels: int, bitrate: int, path: str = "",
-                            video_codec: Optional[str] = None, video_bitrate: Optional[int] = None) -> int:
+                            video_codec: Optional[str] = None, video_bitrate: Optional[int] = None,
+                            attrs: Optional[dict] = None) -> int:
     """
     Calculates numerical quality score based on TRaSH Guides:
     - Base Resolution: 4K (1000), 1080p (500), 720p (200), SD (50)
@@ -329,8 +351,8 @@ def calculate_quality_score(resolution: str, height: int, audio_codec: str, audi
     elif height >= 720 or "720p" in resolution:
         res_score = 200
         
-    # Parse path attributes
-    attrs = parse_path_qualities(path)
+    # Parse path attributes (callers comparing two files pass adjusted ones)
+    attrs = attrs or parse_path_qualities(path)
     
     # Source scores (TRaSH Guides style)
     source_scores = {

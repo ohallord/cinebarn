@@ -10,7 +10,7 @@ description: Request movies and TV shows in Cinebarn, follow their status, and d
 Open **Find**, search, and add the title to Radarr (movies) or Sonarr (TV). You can also add from Coming Soon, Trending, or any title detail view. Pick the quality profile when you add.
 
 !!! note
-    By default any signed-in user can add a title. If your admin has turned off auto-approve for your account, the request is held as pending until an admin approves it, and you get an email with the decision. Your admin may also set a request quota; at the limit you see a clear error.
+    By default any signed-in user can add a title. If your admin has turned off auto-approve for your account, the request is held as pending until an admin or request manager decides. If email is set up and you have not opted out, you get an email with the decision. Your admin may also set a request quota; at the limit you see a clear error.
 
 ## My Requests
 

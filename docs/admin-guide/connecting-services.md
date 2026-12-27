@@ -11,9 +11,9 @@ API keys, tokens and the SMTP password are encrypted with a key derived from `JW
 
 | Service | What you enter | What it enables |
 | --- | --- | --- |
-| Radarr, Sonarr | API URL and API key (Settings → General) | One-click add, queue, calendar, collections |
+| Radarr, Sonarr | API URL and API key (Settings → General) | One-click add, queue, calendar |
 | SABnzbd | API URL and API key | Download dashboard |
-| TMDb | Free API key from themoviedb.org | Posters, Coming Soon, Trending, title detail |
+| TMDb | Free API key from themoviedb.org | Posters, Coming Soon, Trending, title detail, collections |
 | Fanart.tv | Free API key | Extra artwork |
 | Syncthing | API URL and API key | Folder sync status on Downloads |
 | Email (SMTP) | Server details | 2FA codes, password recovery, request-ready and H.265 emails |

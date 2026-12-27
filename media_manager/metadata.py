@@ -2,12 +2,14 @@ import json
 import subprocess
 import logging
 import os
+import re
 from fractions import Fraction
 from typing import Any, Dict, Optional
 
 # Bump when extract_details() starts producing new/corrected fields so the
 # probe backfill (web/services/media_probe_backfill.py) re-probes old rows.
-PROBE_VERSION = 1
+# 2: audio_codec carries Atmos / DTS-HD / DTS:X.
+PROBE_VERSION = 2
 
 # A hung CIFS read must not wedge a scan or the backfill forever.
 FFPROBE_TIMEOUT_SECONDS = 120
@@ -120,6 +122,23 @@ def _hdr_format(stream: Dict[str, Any]):
     return "sdr", None
 
 
+def _audio_codec(stream: Dict[str, Any]) -> Optional[str]:
+    """codec_name plus the variant quality scoring cares about. ffprobe reports
+    Atmos, DTS-HD and DTS:X only in the stream profile (or, on older builds,
+    nowhere but the track title)."""
+    codec = stream.get("codec_name")
+    profile = (stream.get("profile") or "").lower()
+    title = ((stream.get("tags") or {}).get("title") or "").lower()
+    if codec in ("truehd", "eac3") and ("atmos" in profile or "atmos" in title):
+        return f"{codec} atmos"
+    if codec == "dts":
+        if any(re.search(r"\bdts[:-]?x\b", text) for text in (profile, title)):
+            return "dts-x"
+        if profile.startswith("dts-hd"):
+            return profile
+    return codec
+
+
 def extract_details(probe: Dict[str, Any]) -> Dict[str, Any]:
     """
     Pure: maps raw ffprobe JSON to the rich codec columns in DETAIL_FIELDS.
@@ -190,7 +209,7 @@ def metadata_from_probe(data: Dict[str, Any], file_path: str) -> Dict[str, Any]:
             metadata["width"] = int(stream.get("width", 0) or 0)
             metadata["height"] = int(stream.get("height", 0) or 0)
         elif stream.get("codec_type") == "audio" and not metadata["audio_codec"]:
-            metadata["audio_codec"] = stream.get("codec_name")
+            metadata["audio_codec"] = _audio_codec(stream)
             metadata["audio_channels"] = int(stream.get("channels", 0) or 0)
 
     # Determine resolution label

@@ -3,8 +3,10 @@ import shutil
 import logging
 from guessit import guessit
 from media_manager.config import UID, GID, PERMISSIONS
-from media_manager.metadata import get_video_metadata
-from media_manager.quality import _SEASON_DIR_RE, _series_key, calculate_quality_score, tv_series_key, tv_series_name
+from media_manager.metadata import PROBE_VERSION, get_video_metadata
+from media_manager.quality import (
+    _SEASON_DIR_RE, _series_key, calculate_quality_score, comparable_path_attrs, tv_series_key, tv_series_name,
+)
 from media_manager.scanner import guess_int, guess_text, process_file
 from media_manager.database import SyncSessionLocal
 from media_manager.models import MediaItem, FileMoveLog
@@ -25,10 +27,52 @@ def _truncate_no_follow(path: str) -> None:
     os.close(os.open(path, os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW))
 
 
-def move_if_better(src_path: str, dest_dir: str, media_type: str = None, source_root: str = None) -> bool:
+# Audio codecs whose variant (Atmos, DTS-HD, DTS:X) rows probed before
+# PROBE_VERSION 2 did not record.
+_SUBTYPE_CODECS = ("dts", "truehd", "eac3")
+
+
+def _compare_scores(new_metadata: dict, src_path: str, existing: MediaItem):
+    """(new score, existing score), judged on what is known about both files."""
+    new_audio = new_metadata.get("audio_codec") or "unknown"
+    existing_score = existing.quality_score or 0
+
+    if (existing.probe_version or 0) < PROBE_VERSION and existing.audio_codec in _SUBTYPE_CODECS:
+        probed = get_video_metadata(existing.path) if os.path.isfile(existing.path) else None
+        if probed and probed.get("resolution_label") != "Unknown":
+            existing_score = calculate_quality_score(
+                resolution=probed.get("resolution_label") or "SD",
+                height=probed.get("height") or 0,
+                audio_codec=probed.get("audio_codec") or "unknown",
+                audio_channels=probed.get("audio_channels") or 2,
+                bitrate=probed.get("bit_rate") or 0,
+                path=existing.path,
+                video_codec=probed.get("video_codec"),
+                video_bitrate=(probed.get("details") or {}).get("video_bitrate"),
+            )
+        else:
+            # Can't tell which variant the old file has: no credit for the new one's.
+            new_audio = new_audio.split()[0].split("-")[0]
+
+    new_score = calculate_quality_score(
+        resolution=new_metadata.get("resolution_label") or "SD",
+        height=new_metadata.get("height") or 0,
+        audio_codec=new_audio,
+        audio_channels=new_metadata.get("audio_channels") or 2,
+        bitrate=new_metadata.get("bit_rate") or 0,
+        video_codec=new_metadata.get("video_codec"),
+        video_bitrate=(new_metadata.get("details") or {}).get("video_bitrate"),
+        attrs=comparable_path_attrs(src_path, existing.path, existing.hdr_format),
+    )
+    return new_score, existing_score
+
+
+def move_if_better(src_path: str, dest_dir: str, media_type: str = None, source_root: str = None):
     """
     Checks if a new file is better than existing versions, copies it, verifies file size,
     records an audit log in PostgreSQL file_move_logs, and truncates the source file.
+
+    Returns the path the file was copied to, or False if nothing was moved.
     """
     session = SyncSessionLocal()
     try:
@@ -54,24 +98,30 @@ def move_if_better(src_path: str, dest_dir: str, media_type: str = None, source_
         if "tv" in src_path.lower() or "tvshows" in src_path.lower():
             m_type = "tv"
 
-        new_score = calculate_quality_score(
-            resolution=new_metadata.get("resolution_label") or "SD",
-            height=new_metadata.get("height") or 0,
-            audio_codec=new_metadata.get("audio_codec") or "unknown",
-            audio_channels=new_metadata.get("audio_channels") or 2,
-            bitrate=new_metadata.get("bit_rate") or 0,
-            video_codec=new_metadata.get("video_codec"),
-            video_bitrate=(new_metadata.get("details") or {}).get("video_bitrate"),
-        )
-
         target_dir = dest_dir
         if m_type == "tv" and season is not None and episode is not None:
-            best_existing, target_dir = _find_tv_existing(session, src_path, title, season, episode, dest_dir)
+            existing, target_dir = _find_tv_existing(session, src_path, title, season, episode, dest_dir)
         else:
             query = session.query(MediaItem).filter(MediaItem.title.ilike(title), MediaItem.media_type == m_type)
-            best_existing = query.order_by(MediaItem.quality_score.desc()).first()
+            existing = query.all()
 
-        existing_score = best_existing.quality_score if best_existing else 0
+        # The new file has to beat every existing copy: keep the closest call.
+        if existing:
+            compared = [(*_compare_scores(new_metadata, src_path, item), item) for item in existing]
+            new_score, existing_score, best_existing = min(compared, key=lambda c: c[0] - c[1])
+        else:
+            best_existing, existing_score = None, 0
+            new_score = calculate_quality_score(
+                resolution=new_metadata.get("resolution_label") or "SD",
+                height=new_metadata.get("height") or 0,
+                audio_codec=new_metadata.get("audio_codec") or "unknown",
+                audio_channels=new_metadata.get("audio_channels") or 2,
+                bitrate=new_metadata.get("bit_rate") or 0,
+                path=src_path,
+                video_codec=new_metadata.get("video_codec"),
+                video_bitrate=(new_metadata.get("details") or {}).get("video_bitrate"),
+            )
+
         should_move = False
 
         if not best_existing:
@@ -148,7 +198,7 @@ def move_if_better(src_path: str, dest_dir: str, media_type: str = None, source_
 
             # Index new file in DB
             process_file(dest_path)
-            return True
+            return dest_path
 
     except Exception as e:
         session.rollback()
@@ -196,7 +246,7 @@ def _find_tv_existing(session, src_path: str, title: str, season: int, episode: 
     for files in Show/Season N/ the title is the EPISODE title, so a title
     match never found them and every new copy landed loose in the volume root.
 
-    Returns (best existing copy or None, folder the new file should go in).
+    Returns (existing copies, best first; folder the new file should go in).
     """
     series = tv_series_name(src_path, title)
     key = _series_key(series)
@@ -206,14 +256,13 @@ def _find_tv_existing(session, src_path: str, title: str, season: int, episode: 
     ]
     same_season.sort(key=lambda i: i.quality_score or 0, reverse=True)
     matches = [i for i in same_season if i.episode == episode]
-    best_existing = matches[0] if matches else None
 
     def _organized(item):
         return _SEASON_DIR_RE.match(os.path.basename(os.path.dirname(item.path)))
 
     for item in matches + [i for i in same_season if i.episode != episode]:
         if _organized(item):
-            return best_existing, os.path.dirname(item.path)
+            return matches, os.path.dirname(item.path)
     show_dir = _find_show_dir_on_disk(dest_dir, key)
     if not show_dir:
         safe = series.replace(os.sep, " ").strip() or (title or "").replace(os.sep, " ").strip()
@@ -221,4 +270,4 @@ def _find_tv_existing(session, src_path: str, title: str, season: int, episode: 
         # "." or ".." from a crafted filename would put the file outside the show folders.
         if safe in ("", ".", ".."):
             raise ValueError(f"Unusable series name {safe!r} in {src_path}")
-    return best_existing, os.path.join(show_dir, f"Season {season}")
+    return matches, os.path.join(show_dir, f"Season {season}")

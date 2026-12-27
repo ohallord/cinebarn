@@ -21,7 +21,7 @@ The Admin menu opens Users, Approvals, Duplicates, Cleanup, H.265, Setup, Paths,
 | Cleanup | [Run the cleanup wizard](duplicates-and-cleanup.md#cleanup-wizard) |
 | H.265 | [Plan and run conversions](h265-migration.md) |
 | Modules | Switch optional modules on or off |
-| Logs | Watch live events and the mover audit trail |
+| Logs | Watch live events and live events (the mover audit trail is `GET /api/v1/logs/moves`) |
 
 Three processes can run. The web portal and the watcher open the database; the H.265 worker does not. The watcher and the H.265 worker are optional host services. See [installation](../INSTALL.md#running-as-background-services-systemd).
 

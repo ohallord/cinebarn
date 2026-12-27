@@ -7,16 +7,16 @@
 # Cinebarn: self-hosted library manager for Radarr, Sonarr, Plex, Jellyfin, Emby
 
 [![CI](https://github.com/ohallord/cinebarn/actions/workflows/ci.yml/badge.svg)](https://github.com/ohallord/cinebarn/actions/workflows/ci.yml)
-[![Docs](https://github.com/ohallord/cinebarn/actions/workflows/docs.yml/badge.svg)](https://ohallord.github.io/cinebarn/)
+[![Docs](https://github.com/ohallord/cinebarn/actions/workflows/docs.yml/badge.svg)](https://docs.cinebarn.io/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 Cinebarn is a self-hosted web portal that inventories a movie and TV library, ranks duplicate files by quality, moves finished downloads with a verified copy, and lets family and friends search and request titles through Radarr and Sonarr. It has a FastAPI backend, a plain JavaScript single-page app, and SQLite or Postgres for storage.
 
-AI agents and LLMs can read the docs as plain Markdown: start at [llms.txt](https://ohallord.github.io/cinebarn/llms.txt).
+AI agents and LLMs can read the docs as plain Markdown: start at [llms.txt](https://docs.cinebarn.io/llms.txt).
 
 Cinebarn (formerly Reelhouse, and before that Media Manager) keeps the same code, settings and API. Only the name, logo and look changed.
 
-Documentation: **[ohallord.github.io/cinebarn](https://ohallord.github.io/cinebarn/)**. Start with the [quick start](https://ohallord.github.io/cinebarn/getting-started/), or see how it [compares with Seerr, Tautulli and Maintainerr](https://ohallord.github.io/cinebarn/user-guide/comparison/).
+Documentation: **[docs.cinebarn.io](https://docs.cinebarn.io/)**. Start with the [quick start](https://docs.cinebarn.io/getting-started/), or see how it [compares with Seerr, Tautulli and Maintainerr](https://docs.cinebarn.io/user-guide/comparison/).
 
 ## Why use it
 
@@ -42,7 +42,8 @@ conversion, and a feed of upcoming movies and TV shows.
 
 ### Library inventory
 
-A scan walks every directory in `MEDIA_DIRECTORIES` with ffprobe and stores
+A scan walks the folders listed under **Admin → Paths**, or `MEDIA_DIRECTORIES`
+if none are listed there, with ffprobe and stores
 resolution, codecs, HDR format, audio channels, bitrate, and size for each
 file. Search covers the local library and Radarr/Sonarr in one box. Remote
 lookups are time-boxed, so a broad query returns JSON before a reverse proxy
@@ -55,8 +56,9 @@ as a full-screen app in its own colours.
 
 ### Duplicate ranking
 
-Files for the same title are grouped and ranked by a quality score: 4K beats
-1080p, Atmos beats TrueHD, TrueHD beats DTS, and bitrate breaks ties. The best
+Files for the same title are grouped and ranked by an additive quality score:
+resolution, source and HDR tags read from the file path, audio codec, repack,
+and a bitrate bonus. The best
 copy is marked in the UI. Delete-Worse keeps a copy in a show/season or movie
 folder over a loose file in the library root, never deletes a file that holds
 more than one episode, and `python3 main.py dedupe-preview` prints its plan
@@ -67,8 +69,9 @@ without deleting anything.
 The watcher process monitors the download folders in `SOURCE_DIRECTORIES`.
 When a new file scores higher than every copy already in the library (or
 there is no copy yet), the watcher copies it into place, checks that the copy exists and has the same
-non-zero size as the source, and only then truncates the source. Every move,
-failed or not, gets a row in the audit log. TV episodes are matched by series,
+non-zero size as the source, and only then truncates the source. Every completed copy,
+quality skip and failed size check gets a row in the audit log; other errors are
+written to the logs. TV episodes are matched by series,
 season and episode and land in the show's `Season N/` folder.
 
 ### Radarr/Sonarr integration
@@ -167,7 +170,7 @@ ones in 10 minutes block further tries for that username for a while.
 Besides passwords, an admin can turn on sign-in with Plex, Jellyfin, Emby or an
 OpenID Connect provider, and users can add an authenticator app as a second
 step. See
-[users and security](https://ohallord.github.io/cinebarn/admin-guide/users-and-security/).
+[users and security](https://docs.cinebarn.io/admin-guide/users-and-security/).
 
 Connect your services under **Admin → Setup**: Radarr, Sonarr, and the rest
 under Connections, and Plex, Emby, and Jellyfin under Media servers.
@@ -255,8 +258,9 @@ CI runs the same commands on every push and fails below 90% line coverage.
 
 - Questions and ideas: ask in [Discussions](https://github.com/ohallord/cinebarn/discussions).
 - Bug reports and feature requests: open an issue and pick a template.
+- Anything else: email [support@cinebarn.io](mailto:support@cinebarn.io). Public questions are better in Discussions, where others can find the answer.
 - Code changes: read [CONTRIBUTING.md](CONTRIBUTING.md) first.
-- Security problems: don't open a public issue. Follow the [security policy](https://github.com/ohallord/cinebarn/security/policy).
+- Security problems: don't open a public issue. Follow the [security policy](https://github.com/ohallord/cinebarn/security/policy) or email [security@cinebarn.io](mailto:security@cinebarn.io).
 - Conduct: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) applies everywhere in the project.
 - Who decides, and how: [GOVERNANCE.md](GOVERNANCE.md). What's next: [ROADMAP.md](ROADMAP.md).
 - What the security model covers: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).

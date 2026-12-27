@@ -4,6 +4,17 @@ User-visible changes to Cinebarn should be recorded here. The layout follows [Ke
 
 ## [Unreleased]
 
+## v1.66.6 to v1.67.3
+
+### Security
+
+- Cross-site writes are refused, request quota is reserved before an auto-approved add, log messages stay on one line, host paths are hidden from non-admins, accounts without a password need a fresh sign-in for sensitive changes, the watcher heartbeat verifies TLS by default, and minimum dependency versions were raised.
+
+### Added
+
+- A GitHub release is created when a release pull request merges.
+- Documentation readable by search engines and LLM agents, search-friendly titles, and new how-to pages.
+
 ### Fixed
 
 - Docker: `/config` is created and owned by the app user, so a new named volume is writable.

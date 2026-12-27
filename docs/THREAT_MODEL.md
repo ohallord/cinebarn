@@ -25,7 +25,7 @@ This document covers what Cinebarn protects, who it trusts, and what it does not
 
 ## Controls
 
-- **Fail-closed bootstrap.** There is no default password. The first admin exists only when `INITIAL_ADMIN_PASSWORD` is set. That admin must change the password at first login.
+- **Fail-closed bootstrap.** There is no default password. The first admin comes from `INITIAL_ADMIN_PASSWORD`, which must be changed at first login, or from `python3 main.py reset-password` on the host.
 - **Sessions.** JWT cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` over HTTPS. Each password change revokes older tokens. Disabled users' tokens are ignored.
 - **CSRF.** Unsafe methods are refused (403) when `Sec-Fetch-Site` is neither `same-origin` nor `none`, or, without that header, when `Origin` names a different host than `Host`. Clients that send neither are not browsers and pass.
 - **One-time codes.** 2FA and recovery codes come from `secrets`, are compared in constant time, expire after 10 minutes, lock out after 5 wrong guesses, and are rate-limited per user, and are stored in the database as hashes (never the code or token itself). Password recovery returns the same response, with the same minimum response time and no database writes, for unknown users; forgot-password and code verification also have per-process flood limits.

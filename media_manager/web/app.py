@@ -108,6 +108,9 @@ _SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
     "Content-Security-Policy": "frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+    # A portal is private even when it is reachable: keep it out of search results.
+    # robots.txt is not used for this, because a blocked crawler never sees the header.
+    "X-Robots-Tag": "noindex, nofollow",
 }
 
 

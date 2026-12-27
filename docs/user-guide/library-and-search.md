@@ -7,15 +7,15 @@ description: Browse the Cinebarn library, filter by resolution, sort by quality 
 
 ## Library
 
-The Library lists every movie and TV file found by the last scan. Each card shows the poster, the resolution and the title. The scan reads resolution, video and audio codecs, HDR format, channels, bitrate and size with ffprobe.
+The Library lists every movie and TV file found by the last scan. On a phone each card shows the poster, resolution and title; on a computer it also shows play counts, and file details for admins. The scan reads resolution, video and audio codecs, HDR format, channels, bitrate and size with ffprobe.
 
 On a phone the Library is a two-column poster grid. One **Filter** chip opens a bottom sheet with resolution, sort order (title, recently added, largest, best quality) and the scoring guide. The chip names what is active, for example "Filter · 4K". A **Jump to letter** control replaces the A–Z strip.
 
-Tap a card for the detail view. It shows file details, play counts from Plex, Emby or Jellyfin when your admin has connected them, cast, trailers and a "More Like This" row. For movies in a TMDb collection it lists the whole collection and how many you own, for example "you own 4 of 9".
+Tap the poster or title of a matched item for the detail view. It shows file details, play counts from Plex, Emby or Jellyfin when your admin has connected them, cast, trailers and a "More Like This" row. For movies in a TMDb collection it lists the whole collection and how many you own, for example "you own 4 of 9".
 
 ## The quality score
 
-When two files hold the same title, the higher score wins: 4K beats 1080p, Atmos beats TrueHD, TrueHD beats DTS, and bitrate breaks ties. The Scoring Guide in the filter sheet shows the rules.
+Copies are ranked by an additive quality score: resolution, source and HDR tags read from the file path, audio codec, repack, and a bitrate bonus, so a 1080p Remux can outrank a weak 4K file. Atmos, DTS-HD and DTS:X are read from the file's audio stream. Files scanned by an earlier version get that credit once they are scanned again or re-probed (**Admin → H.265 Migration**, probe backfill). The Scoring Guide in the filter sheet shows the rules.
 
 ## Find
 

@@ -1,9 +1,8 @@
 import os
 import subprocess
 import logging
-from .config import FILEBOT_SCRIPTS_PATH
-
 import re
+from .quality import _SEASON_DIR_RE
 
 MOVIE_FORMAT = "{n}/{ny}"
 
@@ -44,6 +43,18 @@ def series_format(library_root, series_title=None):
         f'new File("{root}", d).isDirectory() ? d : n }}'
         "/Season {s}/{sxe} - {t}"
     )
+
+def _season_file_layout(file_path):
+    """For a file in Show/Season N/: (library root, show folder name), taken
+    from where the file is, so a rename never moves a show to another volume.
+    The name is None if FileBot's format syntax would interpret it. None for
+    any other file."""
+    season_dir = os.path.dirname(file_path)
+    if not _SEASON_DIR_RE.match(os.path.basename(season_dir)):
+        return None
+    root, show = os.path.split(os.path.dirname(season_dir))
+    return root, None if not show or any(c in show for c in '{}"\\') else show
+
 
 def file_sonarr_episode(file_path):
     """
@@ -104,16 +115,10 @@ def run_filebot_artwork(file_path):
             logging.error(f"File {file_path} not found for FileBot.")
             return []
             
-        # We can use the user's amc script or just standard filebot
-        # Since we already moved the file to its destination, we just want it to get artwork/CC
-        
-        # Example using amc:
-        # filebot -script fn:amc <path> --output <parent_dir> --action keeplink --conflict auto --def artwork=y subtitles=en
-        
-        # Or just specific artwork script if they prefer
-        # filebot -script $FILEBOT_SCRIPTS_PATH/artwork.groovy <path>
-        
-        dest_dir = os.path.dirname(file_path)
+        layout = _season_file_layout(file_path)
+        dest_dir, show_folder = layout or (os.path.dirname(file_path), None)
+        # The mover keeps an episode's older copy; never let the rename replace it.
+        conflict = "skip" if layout else "auto"
         series_title = sonarr_series_title(file_path)
 
         cmd = [
@@ -122,14 +127,16 @@ def run_filebot_artwork(file_path):
             file_path,
             "--output", dest_dir,
             "--action", "move",
-            "--conflict", "auto",
-            "--def", "artwork=y", "subtitles=en,es", "clean=y",
+            "--conflict", conflict,
+            "--def", "artwork=y", "subtitles=en,es",
             # Same layout as the library itself (and the host's scheduled
             # `filebot -rename -r` jobs), relative to the library root:
             # "Show/Season 1/1x05 - Title.mkv", "Movie/Movie (2000).mkv".
-            f"seriesFormat={series_format(dest_dir, series_title)}",
+            f"seriesFormat={series_format(dest_dir, show_folder or series_title)}",
             f"movieFormat={MOVIE_FORMAT}"
         ]
+        if not layout:
+            cmd.insert(cmd.index("subtitles=en,es") + 1, "clean=y")
         if series_title:
             # Strict mode gives up on ambiguous names ("American Hostage" vs
             # two "Hostage" shows, two "Tracker" shows), leaving the file loose

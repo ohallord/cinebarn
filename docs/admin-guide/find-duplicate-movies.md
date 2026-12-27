@@ -13,9 +13,9 @@ A library often ends up with two copies of the same movie: an old 1080p file nex
 
 ## 2. Review the duplicate groups
 
-Open **Admin → Duplicates**. Each group shows the recommended copy and the others, with resolution, audio, size and quality score. Groups with the most space to recover are listed first.
+Open **Admin → Duplicates**. Each group shows the recommended copy with its resolution, codecs, size and quality score, and the others with resolution, size and score. Groups with the most space to recover are listed first.
 
-The score ranks 4K above 1080p and Atmos above TrueHD above DTS, with bitrate breaking ties. See [duplicate ranking](duplicates-and-cleanup.md#duplicates) for the full rules.
+Copies are ranked by an additive quality score: resolution, source and HDR tags read from the file path, audio codec, repack, and a bitrate bonus, so a 1080p Remux can outrank a weak 4K file. Atmos, DTS-HD and DTS:X are read from the file's audio stream. Files scanned by an earlier version get that credit once they are scanned again or re-probed (**Admin → H.265 Migration**, probe backfill). See [duplicate ranking](duplicates-and-cleanup.md#duplicates) for the full rules.
 
 ## 3. Preview, then delete
 
