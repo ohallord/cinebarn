@@ -9,6 +9,7 @@ from media_manager.metadata import (
     DETAIL_FIELDS,
     FFPROBE_TIMEOUT_SECONDS,
     PROBE_VERSION,
+    metadata_from_probe,
     apply_probe_details,
     extract_details,
     get_video_metadata,
@@ -273,3 +274,35 @@ class TestGetVideoMetadataRich(unittest.TestCase):
             meta = get_video_metadata(self.path)
         self.assertEqual(meta["video_codec"], "unknown")
         self.assertNotIn("details", meta)
+
+
+class TestAudioCodecSubtypes(unittest.TestCase):
+    """ffprobe's codec_name alone never says Atmos, DTS-HD or DTS:X."""
+
+    def _codec(self, codec_name, profile=None, title=None):
+        stream = {"codec_type": "audio", "codec_name": codec_name, "channels": 8}
+        if profile:
+            stream["profile"] = profile
+        if title:
+            stream["tags"] = {"title": title}
+        probe = {"streams": [stream], "format": {"size": "1"}}
+        return metadata_from_probe(probe, "/x.mkv")["audio_codec"]
+
+    def test_profiles_and_titles(self):
+        cases = [
+            (("truehd", "Dolby TrueHD + Dolby Atmos", None), "truehd atmos"),
+            (("eac3", "Dolby Digital Plus + Dolby Atmos", None), "eac3 atmos"),
+            (("truehd", None, "TrueHD Atmos 7.1"), "truehd atmos"),
+            (("dts", "DTS-HD MA", None), "dts-hd ma"),
+            (("dts", "DTS-HD HRA", None), "dts-hd hra"),
+            (("dts", "DTS-HD MA + DTS:X", None), "dts-x"),
+            (("dts", "DTS-HD MA + DTS:X IMAX", None), "dts-x"),
+            (("dts", "DTS-HD MA", "DTS:X 7.1"), "dts-x"),
+            (("dts", "DTS", None), "dts"),
+            (("dts", None, "DTS x265 group"), "dts"),
+            (("ac3", None, "Atmos commentary"), "ac3"),
+            (("truehd", None, None), "truehd"),
+        ]
+        for args, expected in cases:
+            with self.subTest(args=args):
+                self.assertEqual(self._codec(*args), expected)

@@ -25,6 +25,12 @@ class TestHeaders(unittest.TestCase):
             self.assertIn(directive, headers["content-security-policy"])
         self.assertNotIn("strict-transport-security", headers)
 
+    def test_portal_asks_not_to_be_indexed(self):
+        # A tunnelled portal is reachable from the internet; searches should
+        # find the docs site, not someone's sign-in page.
+        for path in ("/", "/api/v1/version"):
+            self.assertEqual(self.client.get(path).headers["x-robots-tag"], "noindex, nofollow", path)
+
     def test_hsts_only_over_https(self):
         headers = self.client.get("/api/v1/version", headers={"X-Forwarded-Proto": "https"}).headers
         self.assertIn("max-age=", headers["strict-transport-security"])

@@ -62,8 +62,6 @@ SOURCE_DIRECTORIES: List[Dict[str, str]] = (
     json.loads(env_source_dirs) if env_source_dirs else DEFAULT_SOURCE_DIRECTORIES
 )
 
-# FileBot Scripts Path (if available)
-FILEBOT_SCRIPTS_PATH = os.getenv("FILEBOT_SCRIPTS_PATH", os.path.expanduser("~/filebot_scripts"))
 
 # Video & Audio Extensions
 VIDEO_EXTENSIONS = [".avi", ".mpg", ".mkv", ".divx", ".vob", ".mp4", ".m4v", ".m2ts", ".iso"]

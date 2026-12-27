@@ -13,7 +13,7 @@ Only `INITIAL_ADMIN_PASSWORD` is needed for a working local instance. Everything
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `WEB_HOST` / `WEB_PORT` | `0.0.0.0` / `8088` | Bind address and port |
+| `WEB_HOST` / `WEB_PORT` | `0.0.0.0` / `8088` | Bind address and port. The container image always listens on 8088; change the published port instead |
 | `JWT_SECRET` | random, saved next to the database | Signs session tokens. Set it explicitly for several replicas or Helm installs |
 | `INITIAL_ADMIN_USER` | `admin` | Bootstrap admin name |
 | `INITIAL_ADMIN_PASSWORD` | none | One-time admin password. Unset means no admin is created |

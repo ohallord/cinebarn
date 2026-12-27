@@ -5,7 +5,7 @@ description: Install Cinebarn from a clone or Docker, sign in, connect Radarr an
 
 # Quick start
 
-This page gets a working portal on `http://localhost:8088`. [Installation](INSTALL.md) covers systemd, Docker Compose-style setups and Kubernetes.
+This page gets a working portal on `http://localhost:8088`. [Installation](INSTALL.md) covers systemd, Docker and Kubernetes.
 
 ## Requirements
 

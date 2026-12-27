@@ -17,6 +17,29 @@ def page(uri, title, description=""):
     return SimpleNamespace(file=SimpleNamespace(src_uri=uri), title=title, meta=meta)
 
 
+class DocsFrontMatterTest(unittest.TestCase):
+    def test_plain_values_hold_no_yaml_mapping_marker(self):
+        # An unquoted ": " makes the block invalid YAML, and MkDocs then silently
+        # drops the page's title and description.
+        bad = []
+        for path in sorted((ROOT / "docs").rglob("*.md")):
+            block = hooks._FRONT_MATTER.match(path.read_text(encoding="utf-8"))
+            for line in block.group(0).splitlines() if block else []:
+                _, sep, value = line.partition(": ")
+                if sep and ": " in value and not value.startswith(('"', "'")):
+                    bad.append(f"{path.relative_to(ROOT)}: {line[:60]}")
+        self.assertEqual(bad, [])
+
+
+class DocsSiteUrlTest(unittest.TestCase):
+    def test_robots_sitemap_matches_site_url(self):
+        config = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+        site_url = next(line.split(" ", 1)[1] for line in config.splitlines()
+                        if line.startswith("site_url: "))
+        robots = (ROOT / "docs" / "robots.txt").read_text(encoding="utf-8")
+        self.assertIn(f"Sitemap: {site_url}sitemap.xml", robots.splitlines())
+
+
 class DocsHooksTest(unittest.TestCase):
     def test_build_writes_llms_files_in_nav_order(self):
         with tempfile.TemporaryDirectory() as tmp:

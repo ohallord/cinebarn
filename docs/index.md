@@ -32,6 +32,9 @@ It has a FastAPI backend, a plain JavaScript single-page app, and SQLite or Post
 | Connect Radarr, Sonarr and the rest | [Admin guide](admin-guide/index.md) |
 | Remove duplicate movies | [Find duplicates](admin-guide/find-duplicate-movies.md) |
 | Reclaim disk space | [Free up disk space](admin-guide/free-up-disk-space.md) |
+| Delete what nobody watches | [Delete unwatched titles](admin-guide/delete-unwatched.md) |
+| Let family request titles | [Requests for family and friends](user-guide/family-requests.md) |
+| Import seedbox downloads | [Seedbox and Syncthing](admin-guide/seedbox-syncthing.md) |
 | See how it differs from Seerr, Tautulli or Maintainerr | [Comparison](user-guide/comparison.md) |
 | Find an answer fast | [FAQ](faq.md) |
 
@@ -62,6 +65,10 @@ These come from a demo library of public-domain films and made-up shows.
 ![Duplicates ranked by quality score](screenshots/duplicates.png)
 
 <img src="screenshots/mobile-library.png" width="280" alt="Library on a phone">
+
+## Get help
+
+Ask in [Discussions](https://github.com/ohallord/cinebarn/discussions) or email [support@cinebarn.io](mailto:support@cinebarn.io). Report security problems to [security@cinebarn.io](mailto:security@cinebarn.io), not in a public issue.
 
 ## Legal use
 

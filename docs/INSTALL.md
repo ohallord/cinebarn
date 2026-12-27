@@ -43,7 +43,7 @@ The Helm chart deploys the portal only. The watcher and worker are host services
 - **ffmpeg** (provides `ffprobe`, used to read media file technical metadata)
 - **git**
 - Optional: **[FileBot](https://www.filebot.net/)** if you want the watcher to
-  auto-rename/organize files after moving them (`FILEBOT_SCRIPTS_PATH`); the
+  auto-rename/organize files after moving them (`filebot` on the `PATH`); the
   watcher still works without it, it just won't run the FileBot AMC step.
   AMC files each arrival under its library root as `Show/Season 1/1x05 - Title.ext`
   and `Movie/Movie (Year).ext` (`series_format()` / `MOVIE_FORMAT` in
@@ -51,7 +51,9 @@ The Helm chart deploys the portal only. The watcher and worker are host services
   needed to tidy new downloads. For Sonarr-named episodes (`Show - 1x05 - Title`)
   AMC is given `--q "<Show>"` and files under that exact folder, so ambiguous
   names (two "Tracker" series) still resolve in strict mode; other names fall
-  back to FileBot's own name, reusing an existing `Show (Year)` folder. If AMC
+  back to FileBot's own name, reusing an existing `Show (Year)` folder. An episode
+  the mover put in `Show/Season N/` stays in that show folder, and AMC skips the
+  rename rather than replace a file with the same name. If AMC
   can't identify a Sonarr-named episode, the watcher files it from the name
   (`file_sonarr_episode`) unless that episode number is already in the season
   folder. Anything else unidentified stays loose in the library root, invisible
@@ -99,8 +101,8 @@ rest runs on defaults: SQLite database, no external integrations configured.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `WEB_HOST` | `0.0.0.0` | Web server bind address |
-| `WEB_PORT` | `8088` | Web server port |
+| `WEB_HOST` | `0.0.0.0` | Web server bind address (ignored by the container image) |
+| `WEB_PORT` | `8088` | Web server port (ignored by the container image, which listens on 8088) |
 | `DB_PATH` | `media_manager/media.db` | SQLite file path (used unless `USE_POSTGRES=true`) |
 | `USE_POSTGRES` | `false` | Set `true` to use Postgres instead of SQLite |
 | `POSTGRES_URI` | none | Async SQLAlchemy URI. Required when `USE_POSTGRES=true` (startup fails without it), no default |
@@ -121,7 +123,6 @@ rest runs on defaults: SQLite database, no external integrations configured.
 | `INITIAL_ADMIN_PASSWORD` | none (required) | One-time bootstrap admin password; unset means no admin is created. Changed on first login |
 | `MEDIA_DIRECTORIES` | example paths in `config.py` | Comma-separated list of directories to scan/search (e.g. `/media/Movies,/media/TvShows`) |
 | `SOURCE_DIRECTORIES` | example paths in `config.py` | JSON array of `{"from_dir","to_dir","type"}` objects for the watcher - see below |
-| `FILEBOT_SCRIPTS_PATH` | `~/filebot_scripts` | Path to FileBot AMC scripts, if installed |
 | `PLAYBACK_SYNC_INTERVAL_HOURS` | `6` | How often the Plex/Emby/Jellyfin playback sync runs in the background |
 
 **`SOURCE_DIRECTORIES` example** (what the automated watcher monitors and
@@ -186,7 +187,7 @@ WATCHER_HEARTBEAT_URL=http://127.0.0.1:8088/api/v1/watcher/heartbeat
 Keep the single quotes and keep the JSON on one line. A clone install serving on
 8088 **must** set `WATCHER_HEARTBEAT_URL` as above, because the unit defaults to
 18088 (values in `watcher.env` override the unit). Also copy `DB_PATH`,
-`USE_POSTGRES`, `POSTGRES_URI` or `FILEBOT_SCRIPTS_PATH` if you changed them.
+`USE_POSTGRES` or `POSTGRES_URI` if you changed them.
 
 By default the watcher uses the checkout's `media_manager/media.db`. If the web app
 runs elsewhere (container, cluster) and should share the watcher's data, run
@@ -303,7 +304,7 @@ kubectl port-forward svc/media-manager 8088:8088
    - **Syncthing**: API URL + API key — folder sync status on Downloads
    - **Fanart.tv**: a free API key from
      [fanart.tv](https://fanart.tv/get-an-api-key/) - supplemental artwork
-   - **Email (SMTP)**: for 2FA codes, password-recovery emails, and H.265 migration summaries
+   - **Email (SMTP)**: for 2FA codes, password recovery, request-ready emails, download-stack alerts and H.265 summaries
 3. Go to **Admin → Paths** to add the directories the scanner should walk.
 4. Go to **Admin → Users** to create real accounts for anyone else who needs
    access, and to see last-login times / force password resets.
@@ -455,7 +456,7 @@ The quality setting is passed to each encoder's nearest constant-quality control
 different sizes and quality on different encoders, so re-run the dry run and a pilot after changing
 encoders. QSV and VAAPI support was written against a fake ffmpeg in CI; it has not been validated on
 real Intel or AMD hardware. NVENC behaviour (and its ffmpeg command) is unchanged.
-`python3 main.py transcode-worker --once` runs a single job in the foreground for testing.
+`set -a; . ~/.config/media-manager/transcoder.env; set +a; python3 -m media_manager.transcode.worker --once` runs a single job in the foreground for testing.
 
 5. **Optional - nightly GPU self-heal:** `sudo bash scripts/install_gpu_reboot_timer.sh`
    installs `media-manager-gpu-reboot.timer`. At 03:30 local time it reboots the

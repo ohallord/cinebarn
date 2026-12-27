@@ -121,7 +121,7 @@ class TestProcessEventPath(unittest.TestCase):
     @patch("media_manager.watcher.run_filebot_artwork")
     @patch("media_manager.watcher.time.sleep")
     @patch("media_manager.watcher.get_video_metadata", return_value={"resolution_label": "1080p"})
-    @patch("media_manager.watcher.move_if_better", return_value=True)
+    @patch("media_manager.watcher.move_if_better")
     def test_successful_move_runs_filebot_and_indexes_renamed_files(
         self, mock_move, mock_meta, mock_sleep, mock_filebot, mock_process_file
     ):
@@ -133,6 +133,7 @@ class TestProcessEventPath(unittest.TestCase):
         with open(renamed_path, "wb") as f:
             f.write(b"0")
         mock_filebot.return_value = [renamed_path]
+        mock_move.return_value = os.path.join(self.handler.to_dir, os.path.basename(path))
 
         self.handler.process_event_path(path)
         mock_process_file.assert_called_once_with(renamed_path)
@@ -142,7 +143,7 @@ class TestProcessEventPath(unittest.TestCase):
     @patch("media_manager.watcher.run_filebot_artwork", return_value=[])
     @patch("media_manager.watcher.time.sleep")
     @patch("media_manager.watcher.get_video_metadata", return_value={"resolution_label": "1080p"})
-    @patch("media_manager.watcher.move_if_better", return_value=True)
+    @patch("media_manager.watcher.move_if_better")
     def test_filebot_miss_falls_back_to_sonarr_name(
         self, mock_move, mock_meta, mock_sleep, mock_filebot, mock_fallback, mock_process_file
     ):
@@ -155,6 +156,7 @@ class TestProcessEventPath(unittest.TestCase):
         with open(filed, "wb") as f:
             f.write(b"0")
         mock_fallback.return_value = [filed]
+        mock_move.return_value = os.path.join(self.handler.to_dir, os.path.basename(path))
 
         self.handler.process_event_path(path)
         mock_fallback.assert_called_once()
@@ -162,7 +164,7 @@ class TestProcessEventPath(unittest.TestCase):
 
     @patch("media_manager.watcher.time.sleep")
     @patch("media_manager.watcher.get_video_metadata", return_value={"resolution_label": "1080p"})
-    @patch("media_manager.watcher.move_if_better", return_value=True)
+    @patch("media_manager.watcher.move_if_better")
     @patch("media_manager.watcher.delete_media_item_by_path")
     def test_new_path_missing_after_move_deletes_media_item(
         self, mock_delete, mock_move, mock_meta, mock_sleep
@@ -177,10 +179,31 @@ class TestProcessEventPath(unittest.TestCase):
         renamed_path = os.path.join(self.tmpdir.name, "elsewhere.mkv")
         with open(renamed_path, "wb") as f:
             f.write(b"0")
+        mock_move.return_value = os.path.join(self.handler.to_dir, os.path.basename(path))
 
         with patch("media_manager.watcher.run_filebot_artwork", return_value=[renamed_path]):
             self.handler.process_event_path(path)
         mock_delete.assert_called_once()
+
+    @patch("media_manager.watcher.process_file")
+    @patch("media_manager.watcher.file_sonarr_episode")
+    @patch("media_manager.watcher.run_filebot_artwork", return_value=[])
+    @patch("media_manager.watcher.time.sleep")
+    @patch("media_manager.watcher.get_video_metadata", return_value={"resolution_label": "1080p"})
+    @patch("media_manager.watcher.move_if_better")
+    def test_episode_in_season_folder_is_handed_to_filebot_where_it_landed(
+        self, mock_move, mock_meta, mock_sleep, mock_filebot, mock_fallback, mock_process_file
+    ):
+        path = os.path.join(self.tmpdir.name, "Show.S01E02.mkv")
+        with open(path, "wb") as f:
+            f.write(b"0" * 100)
+        landed = os.path.join(self.handler.to_dir, "Show", "Season 1", "Show.S01E02.mkv")
+        mock_move.return_value = landed
+
+        self.handler.process_event_path(path)
+        mock_filebot.assert_called_once_with(landed)
+        # Already in its season folder: the loose-file fallback must not refile it.
+        mock_fallback.assert_not_called()
 
     def test_duplicate_processing_is_skipped(self):
         path = os.path.join(self.tmpdir.name, "dup.mkv")

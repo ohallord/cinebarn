@@ -1,5 +1,5 @@
 ---
-description: How Cinebarn is built: FastAPI portal, SQLite or Postgres, file watcher, H.265 worker, integrations and data model.
+description: "How Cinebarn is built: FastAPI portal, SQLite or Postgres, file watcher, H.265 worker, integrations and data model."
 ---
 
 # Cinebarn — System Architecture & Technical Design
@@ -26,8 +26,9 @@ flowchart TD
     Worker -->|NVENC encode| Disk
 ```
 
-The portal and the host watcher open the database. The watcher moves
-completed downloads into the library root, then FileBot AMC (strict, queried by Sonarr's
+The portal and the host watcher open the database. The watcher copies
+numbered episodes into the show's season folder and other files into the library
+root, where FileBot AMC (strict, queried by Sonarr's
 series title from the filename; `media_manager/filebot.py`) files them as `Show/Season N/` or `Movie/`; a Sonarr-named
 episode AMC can't identify is filed from its name (`file_sonarr_episode`); any
 other unidentified file stays in the root, where Plex won't list it. The watcher also
@@ -120,7 +121,7 @@ merge request.
 The portal has no Recyclarr integration and does not sync custom formats or
 quality profiles to Radarr or Sonarr. Its own quality score
 (`media_manager/quality.py`) follows TRaSH Guides style source and audio
-ordering and is used only for duplicate ranking and the mover.
+ordering and is used for duplicate ranking, the mover and the library's quality sort.
 
 ---
 
@@ -167,7 +168,7 @@ The JWT carries `iat`, the sign-in time (kept when TOTP enrolment re-issues the 
 
 **Who sees what.** Playback items, monitored directories, the SABnzbd and Syncthing reads and watcher status are admin only. `download-queue` returns only type, title, status, progress and time left to non-admins. `media-detail` omits path, codecs and quality score for them, and `requested_by` is blank everywhere unless it is their own name (`redact_requesters`).
 
-**HTTP hardening.** Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a CSP of `frame-ancestors 'none'; object-src 'none'; base-uri 'self'`; HTTPS requests also get HSTS. `/docs`, `/redoc` and `/openapi.json` are off. The shared outbound client drops `X-Api-Key`, `X-Plex-Token` and `X-Emby-Token` on a redirect unless scheme, host and port match (or it is an http to https upgrade of the same host). SMTP STARTTLS verifies the certificate, and the password is not sent without TLS except to loopback.
+**HTTP hardening.** Every response carries `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin` and a CSP of `frame-ancestors 'none'; object-src 'none'; base-uri 'self'`; HTTPS requests also get HSTS. Every portal response also carries `X-Robots-Tag: noindex, nofollow`, so an internet-reachable portal stays out of search results; the docs site is a separate, indexable site. `/docs`, `/redoc` and `/openapi.json` are off. The shared outbound client drops `X-Api-Key`, `X-Plex-Token` and `X-Emby-Token` on a redirect unless scheme, host and port match (or it is an http to https upgrade of the same host). SMTP STARTTLS verifies the certificate, and the password is not sent without TLS except to loopback.
 3. **H.265 migration mail**: daily summaries, failure-streak alerts, and worker-silent alerts from `web/services/transcode_notify.py` (§16.7).
 4. **Download-stack health alerts**: `web/services/integration_health.run_health_checks` runs on every 60 s `transcode_scheduler` sweep. For each enabled Radarr/Sonarr/SABnzbd config it calls the client's `get_status()`; for Radarr/Sonarr it also reads `/api/v3/health` and treats a `DownloadClientCheck` or `DownloadClientStatusCheck` entry as "can't reach its download client". The result is stored in `IntegrationConfig.status` (`HEALTHY`, `UNREACHABLE`, `DOWNLOAD_CLIENT_ERROR`; the Admin > Setup badge) and an email goes out only when it changes: one when a problem starts (after 2 failing checks in a row, so a single timeout is ignored) and one on recovery. Because the state is in the DB, a pod restart does not re-send. Recipients are the H.265 notify list (`TranscodeControl.notify_emails`, all active admins if blank). SMS is not sent: `User.phone` stores no carrier, so there is no free email-to-SMS address to use.
 
@@ -571,6 +572,13 @@ the series' season folder: an existing copy's (or same-season sibling's)
 folder, else a show folder in `dest_dir` with the same series key, else
 `<dest_dir>/<Series>/Season N/`. The mover never deletes the old copy.
 
+**Mover compare**: a download is scored with its path and must beat every
+existing copy (`mover._compare_scores`). `quality.comparable_path_attrs`
+withholds tag credit that a renamed copy can't show, and a `dts`/`truehd`/`eac3`
+row with an outdated probe is re-probed first. `move_if_better` returns the
+destination path and the watcher runs FileBot there. For a file in a season folder
+the output is the show folder's parent, with `--conflict skip`.
+
 ## 14. Library Cleanup Wizard
 
 ```mermaid
@@ -597,12 +605,12 @@ flowchart TD
   bar that `more.js` hides on scroll down (`body.shell-hidden`) and restores on
   scroll up. `more.js` measures the tab bar into `--tabbar-h` for content
   padding. The Find pills scroll with the page; the Admin subnav is hidden.
-  Phone views (phase 3): Library uses a 3-column grid, a Filter chip and
+  Phone views (phase 3): Library uses a 2-column grid, a Filter chip and
   bottom sheet (`#inv-filter-sheet` in `inventory.js`; it pushes a history entry
   so Back, Escape and the backdrop close it, and `navigateTo` closes it) that
   drives `#filter-resolution` and a `sort` query param on
   `GET /api/v1/inventory/items` (`title`, `added`, `size`, `quality`; movies only),
-  and the vertical `#az-jump-strip` as a fixed right-edge index with drag scrub.
+  and a Jump to letter select (`#inv-jump-letter`) in place of the A–Z strip.
   Coming Soon and Search heroes collapse to one row and Search scrolls results
   into view; Users cards put Delete in a `details.user-overflow` menu. `.touch-44`
   gives 44px targets. Desktop (>700px) is unchanged.
@@ -618,7 +626,8 @@ flowchart TD
   Non-admins are
   bounced to Library if they open those hashes (`ADMIN_ONLY_VIEWS` in `auth.js`,
   checked in `navigateTo`). Every `/api/v1/cleanup`, `/api/v1/redownload` and
-  `/api/v1/transcode` endpoint requires `get_admin_user` at the router level
+  `/api/v1/transcode` endpoint (except `/api/v1/transcode/worker/*`, which uses
+  the worker token) requires `get_admin_user` at the router level
   (reads included - they expose library paths).
 - **Never automated**: nothing here runs on a schedule or deletes without
   an explicit admin click on Step 3. `CleanupSettings` only stores the
@@ -734,6 +743,11 @@ flowchart TD
 - **CLI**: `python3 main.py redownload-empty` previews; `--yes` triggers.
 
 ### 16.2 Codec-aware quality score (phase 2)
+
+- `audio_codec` is ffprobe's `codec_name` plus the variant from the first audio
+  stream's profile or title: `truehd atmos`, `eac3 atmos`, `dts-hd ma`,
+  `dts-hd hra`, `dts-x` (`metadata._audio_codec`, probe version 2). Rows probed
+  earlier keep the bare codec until the next scan or probe backfill.
 
 - `quality.calculate_quality_score(..., video_codec=None, video_bitrate=None)`
   feeds the bitrate tie-breaker an **h264-equivalent** bitrate

@@ -28,5 +28,5 @@ jobs:
               echo "$version already exists."
           else
               gh release create "$version" --target "$GITHUB_SHA" --title "Cinebarn $version" \
-                  --notes "See [CHANGELOG.md](https://github.com/$GH_REPO/blob/$version/CHANGELOG.md) for user-visible changes. Install guide: https://${GH_REPO%%/*}.github.io/${GH_REPO##*/}/getting-started/"
+                  --notes "See [CHANGELOG.md](https://github.com/$GH_REPO/blob/$version/CHANGELOG.md) for user-visible changes. Install guide: https://docs.cinebarn.io/getting-started/"
           fi

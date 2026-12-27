@@ -28,7 +28,7 @@ Seerr describes itself as an open-source media request and discovery manager for
 
 Where Cinebarn differs: its approval queue, permissions and quotas are simpler, and by default every signed-in user can add a title straight to Radarr or Sonarr. It adds a file-level inventory, duplicate ranking, a verified mover, playback-based cleanup and H.265 migration, none of which Seerr's README lists.
 
-Pick Seerr if you need request approval, per-user permissions, or notification agents. The two can run together.
+Pick Seerr if you want a richer approval and permission system, or notification agents. The two can run together.
 
 ## Tautulli
 

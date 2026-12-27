@@ -49,7 +49,7 @@ helm lint k8s/helm --set-string secrets.JWT_SECRET=ci-only
 
 `ci-only` is the placeholder in that public workflow. It is not a credential you should reuse outside the lint.
 
-A second CI job checks that every dependency has a permissive or weak-copyleft license and builds a CycloneDX SBOM, which it uploads as the `sbom` artifact. A new dependency with a strong-copyleft license (GPL, AGPL) fails that job. Discuss it in an issue first.
+A second CI job fails on known vulnerabilities that have a fix, checks that every dependency has a permissive or weak-copyleft license and builds a CycloneDX SBOM, which it uploads as the `sbom` artifact. A new dependency with a strong-copyleft license (GPL, AGPL) fails that job. Discuss it in an issue first.
 
 Pull requests need passing CI and one approving review before they merge.
 

@@ -7,6 +7,7 @@ from unittest.mock import patch
 from media_manager.mover import move_if_better
 from media_manager.database import SyncSessionLocal
 from media_manager.models import MediaItem, FileMoveLog
+from media_manager.quality import calculate_quality_score
 
 GOOD_METADATA = {
     "resolution_label": "1080p", "height": 1080, "width": 1920,
@@ -212,6 +213,70 @@ class TestMoveIfBetterTvSeries(_MoverTestBase):
         src = self._make_src(self.LOOSE)
         self.assertTrue(move_if_better(src, self.dest_dir, media_type="tv"))
         self.assertTrue(os.path.exists(seed))
+
+
+class TestMoveIfBetterScoring(_MoverTestBase):
+    """The new download is scored with its path, like library copies, but never
+    gets credit for tags the existing copy lost when it was renamed."""
+
+    def _seed(self, path, score, **fields):
+        self._seed_existing("MoverTestScore", score, path=path)
+        session = SyncSessionLocal()
+        try:
+            item = session.query(MediaItem).filter_by(path=path).one()
+            for k, v in fields.items():
+                setattr(item, k, v)
+            session.commit()
+        finally:
+            session.close()
+
+    def _score(self, path, audio="ac3"):
+        return calculate_quality_score("1080p", 1080, audio, 6, 5_000_000, path=path, video_codec="h264")
+
+    def _move(self, name, meta=None):
+        src = self._make_src(name)
+        with patch("media_manager.mover.process_file"), \
+                patch("media_manager.mover.get_video_metadata", return_value=meta or GOOD_METADATA):
+            return move_if_better(src, self.dest_dir, media_type="movie")
+
+    def test_source_tag_counts_against_a_tagged_copy(self):
+        old = "/tmp/_mover_seed_/MoverTestScore.1080p.HDTV.mkv"
+        self._seed(old, self._score(old))
+        dest = self._move("MoverTestScore (2020) 1080p BluRay.mkv")
+        self.assertEqual(dest, os.path.join(self.dest_dir, "MoverTestScore (2020) 1080p BluRay.mkv"))
+
+    def test_renamed_copy_is_not_beaten_by_a_tag_alone(self):
+        old = "/tmp/_mover_seed_/MoverTestScore (2020).mkv"
+        self._seed(old, self._score(old))
+        for name in ("MoverTestScore (2020) BluRay.mkv", "MoverTestScore (2020) Remux.mkv",
+                     "MoverTestScore (2020) HDR10.mkv", "MoverTestScore (2020) PROPER.mkv"):
+            with self.subTest(name=name):
+                self.assertFalse(self._move(name))
+
+    def test_hdr_counts_when_existing_copy_was_probed_sdr(self):
+        old = "/tmp/_mover_seed_/MoverTestScore (2020).mkv"
+        self._seed(old, self._score(old), hdr_format="sdr")
+        self.assertTrue(self._move("MoverTestScore (2020) HDR10.mkv"))
+
+    def test_stale_row_is_reprobed_before_comparing_audio(self):
+        old = os.path.join(self.tmpdir.name, "MoverTestScore.old.mkv")
+        with open(old, "wb") as f:
+            f.write(b"1")
+        self._seed(old, self._score(old, "truehd"), audio_codec="truehd")
+        atmos = dict(GOOD_METADATA, audio_codec="truehd atmos")
+        # Both files are really Atmos: no upgrade, whatever the old row says.
+        self.assertFalse(self._move("MoverTestScore (2020).mkv", meta=atmos))
+
+    def test_stale_row_that_cannot_be_probed_gives_no_subtype_credit(self):
+        old = "/tmp/_mover_seed_/MoverTestScore.gone.mkv"
+        self._seed(old, self._score(old, "truehd"), audio_codec="truehd")
+        atmos = dict(GOOD_METADATA, audio_codec="truehd atmos")
+        self.assertFalse(self._move("MoverTestScore (2020).mkv", meta=atmos))
+
+    def test_every_existing_copy_must_be_beaten(self):
+        self._seed("/tmp/_mover_seed_/MoverTestScore.a.mkv", 1)
+        self._seed("/tmp/_mover_seed_/MoverTestScore.b.mkv", 999999)
+        self.assertFalse(self._move("MoverTestScore (2020).mkv"))
 
 
 if __name__ == "__main__":

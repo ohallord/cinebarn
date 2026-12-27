@@ -9,7 +9,7 @@ Nothing here deletes without an admin action. For step-by-step instructions, see
 
 ## Duplicates
 
-**Admin → Duplicates** groups files for the same title and ranks them by quality score: 4K beats 1080p, Atmos beats TrueHD, TrueHD beats DTS, and bitrate breaks ties. The best copy is marked.
+**Admin → Duplicates** groups files for the same title and ranks them. Copies are ranked by an additive quality score: resolution, source and HDR tags read from the file path, audio codec, repack, and a bitrate bonus, so a 1080p Remux can outrank a weak 4K file. Atmos, DTS-HD and DTS:X are read from the file's audio stream. Files scanned by an earlier version get that credit once they are scanned again or re-probed (**Admin → H.265 Migration**, probe backfill). The best copy is marked.
 
 TV episodes are grouped by show, season and episode, so a loose download and the library copy land together. Different shows that share an episode title do not.
 

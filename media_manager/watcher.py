@@ -96,10 +96,13 @@ class MediaHandler(FileSystemEventHandler):
 
             logging.info(f"[STABLE] File {file_path} is ready and stable (size: {current_size / (1024**2):.2f} MB). Proceeding...")
 
-            if move_if_better(file_path, self.to_dir, self.media_type, source_root=self.from_dir):
-                new_path = os.path.join(self.to_dir, os.path.basename(file_path))
+            # The path it was copied to: numbered TV episodes land in Show/Season N/.
+            new_path = move_if_better(file_path, self.to_dir, self.media_type, source_root=self.from_dir)
+            if new_path:
                 renamed_paths = run_filebot_artwork(new_path)
-                if not renamed_paths:
+                # The name-only fallback files loose episodes; one already in a
+                # season folder is filed.
+                if not renamed_paths and os.path.dirname(new_path) == os.path.normpath(self.to_dir):
                     renamed_paths = file_sonarr_episode(new_path)
                 
                 if renamed_paths:

@@ -133,6 +133,32 @@ class TestRunFilebotArtwork(unittest.TestCase):
             self.assertEqual(result, [dest])
 
 
+class TestSeasonFolderFile(unittest.TestCase):
+    """A file the mover put in Show/Season N/ is renamed within that show folder."""
+
+    def _cmd(self, show, name="Show.S01E02.1080p.mkv"):
+        with tempfile.TemporaryDirectory() as root:
+            src = os.path.join(root, show, "Season 1", name)
+            os.makedirs(os.path.dirname(src))
+            open(src, "w").close()
+            with patch("media_manager.filebot.subprocess.run",
+                       return_value=MagicMock(stdout="", stderr="")) as run:
+                filebot.run_filebot_artwork(src)
+            return root, run.call_args[0][0]
+
+    def test_stays_in_its_show_folder_on_its_own_volume(self):
+        root, cmd = self._cmd("Show (2020)")
+        self.assertEqual(cmd[cmd.index("--output") + 1], root)
+        self.assertIn("seriesFormat=Show (2020)/Season {s}/{sxe} - {t}", cmd)
+        # An older copy of the episode must survive the rename.
+        self.assertEqual(cmd[cmd.index("--conflict") + 1], "skip")
+        self.assertNotIn("clean=y", cmd)
+
+    def test_folder_name_with_format_syntax_is_not_interpolated(self):
+        root, cmd = self._cmd('Bad {x} "y"')
+        self.assertEqual(cmd[cmd.index("--output") + 1], root)
+        self.assertIn(f"seriesFormat={filebot.series_format(root)}", cmd)
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -197,3 +223,4 @@ class TestFileSonarrEpisode(unittest.TestCase):
         src = self._touch("Doc (US) - 3x02 - Ready or Not HDTV-720p.mkv")
         self.assertEqual(filebot.file_sonarr_episode(src), [])
         self.assertTrue(os.path.exists(src))
+

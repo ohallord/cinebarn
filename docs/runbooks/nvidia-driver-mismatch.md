@@ -30,7 +30,7 @@ media-manager-gpu-reboot.timer`; last run: `journalctl -u media-manager-gpu-rebo
 
 **Manual fix now:** `sudo bash scripts/fix_nvidia_mismatch.sh` (logs to `tmp/runner/`).
 It blacklists NVIDIA packages from unattended-upgrades, then reboots. After the
-reboot, `nvidia-smi` should work and the worker logs `Resuming: queue released`.
+reboot, `nvidia-smi` should work and no new `Waiting: GPU unavailable` lines should appear.
 Upgrade drivers by hand afterwards and reboot in the same window.
 
 First seen 2026-10-09 (595.91.07 module vs 595.99.02 libs, ~33 h stalled).
