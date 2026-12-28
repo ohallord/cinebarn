@@ -1039,6 +1039,8 @@ import when the URI is empty. `SYNC_POSTGRES_URI` is derived only from a set URI
 - **`AppLogEvent`**: structured log trails, including `[MEDIA_REQUEST]` events (see §9).
 - **`IntegrationConfig`**: URLs and API keys for Radarr, Sonarr, SABnzbd, TMDb, Fanart.tv, Syncthing, Plex, Emby, and Jellyfin, and email/SMTP. `extra_json` holds service-specific settings that don't warrant their own column, e.g. playback-source path-remap rules (§13). `api_key_encrypted` uses the `EncryptedSecret` column type (`media_manager/secrets_at_rest.py`): `enc:v1:` + Fernet under HKDF(`JWT_SECRET`), transparent to readers. Unprefixed values are older plaintext rows; the web app (only) encrypts them at startup, because the host watcher shares the database but may hold another key. An undecryptable value reads as an empty `UnreadableSecret` (`key_unreadable` in the config APIs; health checks mark it ERROR, email is not sent) and the ciphertext is kept until a new key is saved. The watcher and H.265 worker never read these secrets.
 - **`ArtworkCache`** / **`MetadataCache`** / **`MovieCastCache`**: Tier 2 (database) layer of the multi-tier caching pipeline (§2).
+  Cache fills go through `database.insert_missing` (`ON CONFLICT DO NOTHING`): files that
+  share a title are looked up concurrently, and the first write wins.
 - **`MonitoredDirectory`**: the directory list on Admin → Paths, including disk space.
 - **`PlaybackStat`**: one row per `(MediaItem, source)` play count/last-played timestamp pulled from Plex/Emby/Jellyfin (§13).
 - **`TranscodeSettings`** / **`TranscodeControl`**: per-type H.265 encode settings (JSON overrides over code defaults) and the single-row migration switchboard (run state, mode, source codecs, excluded folders) - §16.3.

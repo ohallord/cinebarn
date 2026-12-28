@@ -5,6 +5,7 @@ import asyncio
 from typing import Optional, List, Dict, Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from media_manager.database import insert_missing
 from media_manager.models import IntegrationConfig, MetadataCache, MovieCastCache
 
 import logging
@@ -196,18 +197,17 @@ async def _get_cast_and_trailer(client: _core.TMDbClient, tmdb_ids: List[int], d
             except asyncio.TimeoutError:
                 _core.logger.warning(f"TMDb person-bio fetch timed out for {len(bio_targets)} cast member(s); leaving bios blank")
 
-        pending_rows: List[MovieCastCache] = []
+        pending_rows: List[Dict[str, Any]] = []
         for tid in still_missing:
             cast = per_tid_cast[tid]
             trailer_url = per_tid_trailer[tid]
             entry = {"cast": cast, "trailer_url": trailer_url}
             _core.IN_MEMORY_CAST_CACHE[tid] = entry
             result[tid] = entry
-            pending_rows.append(MovieCastCache(tmdb_id=tid, cast_json=json.dumps(cast), trailer_url=trailer_url))
+            pending_rows.append({"tmdb_id": tid, "cast_json": json.dumps(cast), "trailer_url": trailer_url})
         if pending_rows:
             try:
-                for row in pending_rows:
-                    db.add(row)
+                await insert_missing(db, MovieCastCache, "tmdb_id", pending_rows)
                 await db.commit()
             except Exception as e:
                 _core.logger.warning(f"Failed to persist cast/trailer cache batch: {e}")

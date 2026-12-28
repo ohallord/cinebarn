@@ -8,7 +8,7 @@ from typing import Optional, Dict, Any, Tuple
 from fastapi import Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from media_manager.database import get_async_db
+from media_manager.database import get_async_db, insert_missing
 from media_manager.web.api.auth import get_current_active_user
 from media_manager.models import User, IntegrationConfig, MediaItem, MetadataCache
 
@@ -173,7 +173,7 @@ async def get_upcoming_movies(
         existing_meta_res = await db.execute(select(MetadataCache).where(MetadataCache.cache_key.in_(upcoming_keys)))
         existing_meta = {row.cache_key: row for row in existing_meta_res.scalars().all()}
 
-    db_added_any = False
+    new_rows = []
     for m in filtered:
         tmdb_id = m["id"]
         title = m.get("title")
@@ -204,28 +204,27 @@ async def get_upcoming_movies(
         _core.IN_MEMORY_METADATA_CACHE[cache_key] = meta_dict
 
         if cache_key not in existing_meta:
-            new_entry = MetadataCache(
-                cache_key=cache_key,
-                title=title,
-                media_type="movie",
-                tmdb_id=tmdb_id,
-                overview=m.get("overview"),
-                release_date=m.get("release_date"),
-                rating=rating,
-                vote_count=m.get("vote_count"),
-                genres_json=json.dumps(genres),
-                cast_json=json.dumps(cast_names),
-                runtime_minutes=None,
-                poster_path=poster_url,
-                backdrop_path=backdrop_url,
-                status=None,
-                source="tmdb"
-            )
-            db.add(new_entry)
-            db_added_any = True
+            new_rows.append({
+                "cache_key": cache_key,
+                "title": title,
+                "media_type": "movie",
+                "tmdb_id": tmdb_id,
+                "overview": m.get("overview"),
+                "release_date": m.get("release_date"),
+                "rating": rating,
+                "vote_count": m.get("vote_count"),
+                "genres_json": json.dumps(genres),
+                "cast_json": json.dumps(cast_names),
+                "runtime_minutes": None,
+                "poster_path": poster_url,
+                "backdrop_path": backdrop_url,
+                "status": None,
+                "source": "tmdb"
+            })
 
-    if db_added_any:
+    if new_rows:
         try:
+            await insert_missing(db, MetadataCache, "cache_key", new_rows)
             await db.commit()
         except Exception as e:
             _core.logger.warning(f"Failed to save metadata cache for upcoming movies: {e}")
@@ -465,7 +464,7 @@ async def get_upcoming_tv(
         existing_meta_res = await db.execute(select(MetadataCache).where(MetadataCache.cache_key.in_(upcoming_keys)))
         existing_meta = {row.cache_key: row for row in existing_meta_res.scalars().all()}
 
-    db_added_any = False
+    new_rows = []
     for m in filtered:
         tmdb_id = m["id"]
         title = m.get("name")
@@ -479,27 +478,27 @@ async def get_upcoming_tv(
         rating = round(m.get("vote_average", 0.0), 1) if m.get("vote_average") else None
 
         if cache_key not in existing_meta:
-            db.add(MetadataCache(
-                cache_key=cache_key,
-                title=title,
-                media_type="tv",
-                tmdb_id=tmdb_id,
-                overview=m.get("overview"),
-                release_date=m.get("first_air_date"),
-                rating=rating,
-                vote_count=m.get("vote_count"),
-                genres_json=json.dumps(genres),
-                cast_json=json.dumps(cast_names),
-                runtime_minutes=None,
-                poster_path=poster_url,
-                backdrop_path=backdrop_url,
-                status=None,
-                source="tmdb"
-            ))
-            db_added_any = True
+            new_rows.append({
+                "cache_key": cache_key,
+                "title": title,
+                "media_type": "tv",
+                "tmdb_id": tmdb_id,
+                "overview": m.get("overview"),
+                "release_date": m.get("first_air_date"),
+                "rating": rating,
+                "vote_count": m.get("vote_count"),
+                "genres_json": json.dumps(genres),
+                "cast_json": json.dumps(cast_names),
+                "runtime_minutes": None,
+                "poster_path": poster_url,
+                "backdrop_path": backdrop_url,
+                "status": None,
+                "source": "tmdb"
+            })
 
-    if db_added_any:
+    if new_rows:
         try:
+            await insert_missing(db, MetadataCache, "cache_key", new_rows)
             await db.commit()
         except Exception as e:
             _core.logger.warning(f"Failed to save metadata cache for upcoming TV: {e}")
