@@ -48,7 +48,8 @@ Thumbs.db
 .coverage
 htmlcov/
 
-.gemini/
+.gemini/*
+!.gemini/settings.json
 .specify/
 specs/
 # Local Claude Code settings (machine-specific permission approvals - can
@@ -71,3 +72,6 @@ runs/
 
 # MkDocs build output
 site/
+
+# Local code knowledge graph (codebase-memory-mcp)
+.codebase-memory/
