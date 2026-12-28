@@ -275,14 +275,13 @@ class TestHelperFunctionsDirect(unittest.IsolatedAsyncioTestCase):
     async def test_get_cast_and_trailer_fetches_and_persists_on_full_miss(self):
         class FakeDb:
             def __init__(self):
-                self.added = []
+                self.inserted = []
                 self.committed = False
 
-            async def execute(self, *a, **k):
+            async def execute(self, statement, *a, **k):
+                if str(statement).startswith("INSERT"):
+                    self.inserted.extend(a[0])
                 return _FakeQueryResult(scalars_list=[])
-
-            def add(self, obj):
-                self.added.append(obj)
 
             async def commit(self):
                 self.committed = True
@@ -304,7 +303,7 @@ class TestHelperFunctionsDirect(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result[8]["trailer_url"], "https://yt/z")
         client.get_person_details.assert_awaited_once_with(501)
         self.assertTrue(db.committed)
-        self.assertEqual(len(db.added), 1)
+        self.assertEqual([row["tmdb_id"] for row in db.inserted], [8])
 
     async def test_get_cast_and_trailer_bio_fetch_failure_leaves_empty_bio(self):
         class FakeDb:

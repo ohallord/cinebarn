@@ -1,6 +1,7 @@
 import logging
 import os
 from sqlalchemy import create_engine
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import declarative_base, sessionmaker
 from media_manager.config import POSTGRES_URI, SYNC_POSTGRES_URI, DB_PATH
@@ -93,6 +94,16 @@ SyncSessionLocal = sessionmaker(
     autocommit=False,
     autoflush=False
 )
+
+async def insert_missing(db: AsyncSession, model, key: str, rows: list) -> None:
+    """
+    Cache fill: insert `rows`, keeping any row that already holds the same unique `key`.
+    Two files can share a title, so two lookups both miss and then both write it.
+    A failed plain INSERT would also need a rollback, which expires the request's objects.
+    """
+    dialect_insert = postgresql.insert if USE_POSTGRES else sqlite.insert
+    await db.execute(dialect_insert(model).on_conflict_do_nothing(index_elements=[key]), rows)
+
 
 async def get_async_db():
     """Dependency for FastAPI async routes"""
