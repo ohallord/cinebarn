@@ -54,10 +54,13 @@ class RoutingFakeSession:
     def __init__(self, routes=None):
         self.routes = routes or {}
         self.added = []
+        self.inserted = []
         self.committed = False
         self.rolled_back = False
 
     async def execute(self, statement, *args, **kwargs):
+        if str(statement).startswith("INSERT"):
+            self.inserted.extend(args[0])
         compiled = str(statement.compile(compile_kwargs={"literal_binds": True}))
         for table, result in self.routes.items():
             if table in compiled:
@@ -195,7 +198,7 @@ class TestArtworkEndpoint(BaseIntegrationsTestCase):
         data = resp.json()
         self.assertEqual(data["cache_tier"], "local_disk")
         self.assertTrue(session.committed)
-        self.assertEqual(len(session.added), 1)
+        self.assertEqual(len(session.inserted), 1)
 
     def test_local_disk_persist_failure_rolls_back(self):
         local_item = type("M", (), {"path": "/media/Movies/Some Movie/file.mkv"})()

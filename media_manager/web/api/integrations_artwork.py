@@ -17,7 +17,7 @@ from fastapi import Depends, HTTPException, Query
 from fastapi.responses import Response
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
-from media_manager.database import get_async_db
+from media_manager.database import get_async_db, insert_missing
 from media_manager import secrets_at_rest
 from media_manager.web.api.auth import admin_totp_blocked, get_current_active_user
 from media_manager.models import User, IntegrationConfig, MediaItem, ArtworkCache, MetadataCache, MovieCastCache
@@ -435,17 +435,16 @@ async def get_media_artwork(
             }
             _core.IN_MEMORY_ARTWORK_CACHE[cache_key] = local_dict
             try:
-                new_cache_entry = ArtworkCache(
-                    cache_key=cache_key,
-                    title=clean_title,
-                    media_type=media_type,
-                    poster_url=local_dict["poster"],
-                    background_url=local_dict["background"],
-                    logo_url=local_dict["logo"],
-                    banner_url=local_dict["banner"],
-                    source="local disk"
-                )
-                db.add(new_cache_entry)
+                await insert_missing(db, ArtworkCache, "cache_key", [{
+                    "cache_key": cache_key,
+                    "title": clean_title,
+                    "media_type": media_type,
+                    "poster_url": local_dict["poster"],
+                    "background_url": local_dict["background"],
+                    "logo_url": local_dict["logo"],
+                    "banner_url": local_dict["banner"],
+                    "source": "local disk"
+                }])
                 await db.commit()
             except Exception as e:
                 _core.logger.warning(f"Failed to persist local-disk artwork cache entry for '{cache_key}': {e}")
@@ -542,17 +541,16 @@ async def get_media_artwork(
 
         # Persist in ArtworkCache database table
         try:
-            new_cache_entry = ArtworkCache(
-                cache_key=cache_key,
-                title=clean_title,
-                media_type=media_type,
-                poster_url=artwork["poster"],
-                background_url=artwork["background"],
-                logo_url=artwork["logo"],
-                banner_url=artwork["banner"],
-                source=artwork["source"]
-            )
-            db.add(new_cache_entry)
+            await insert_missing(db, ArtworkCache, "cache_key", [{
+                "cache_key": cache_key,
+                "title": clean_title,
+                "media_type": media_type,
+                "poster_url": artwork["poster"],
+                "background_url": artwork["background"],
+                "logo_url": artwork["logo"],
+                "banner_url": artwork["banner"],
+                "source": artwork["source"]
+            }])
             await db.commit()
         except Exception as e:
             _core.logger.warning(f"Failed to persist artwork cache entry for '{cache_key}': {e}")
@@ -778,25 +776,24 @@ async def _get_media_metadata_impl(
             cached_db_item.requested_by = meta_dict.get("requested_by")
             cached_db_item.updated_at = datetime.utcnow()
         else:
-            new_entry = MetadataCache(
-                cache_key=cache_key,
-                title=meta_dict["title"],
-                media_type=media_type,
-                tmdb_id=meta_dict["tmdb_id"],
-                overview=meta_dict["overview"],
-                release_date=meta_dict["release_date"],
-                rating=meta_dict["rating"],
-                vote_count=meta_dict["vote_count"],
-                genres_json=json.dumps(meta_dict["genres"]),
-                cast_json=json.dumps(cast_names),
-                runtime_minutes=meta_dict["runtime"],
-                poster_path=meta_dict["poster_path"],
-                backdrop_path=meta_dict["backdrop_path"],
-                status=meta_dict["status"],
-                source=meta_dict["source"],
-                requested_by=meta_dict.get("requested_by")
-            )
-            db.add(new_entry)
+            await insert_missing(db, MetadataCache, "cache_key", [{
+                "cache_key": cache_key,
+                "title": meta_dict["title"],
+                "media_type": media_type,
+                "tmdb_id": meta_dict["tmdb_id"],
+                "overview": meta_dict["overview"],
+                "release_date": meta_dict["release_date"],
+                "rating": meta_dict["rating"],
+                "vote_count": meta_dict["vote_count"],
+                "genres_json": json.dumps(meta_dict["genres"]),
+                "cast_json": json.dumps(cast_names),
+                "runtime_minutes": meta_dict["runtime"],
+                "poster_path": meta_dict["poster_path"],
+                "backdrop_path": meta_dict["backdrop_path"],
+                "status": meta_dict["status"],
+                "source": meta_dict["source"],
+                "requested_by": meta_dict.get("requested_by")
+            }])
         await db.commit()
     except Exception as e:
         _core.logger.warning(f"Failed to persist metadata cache entry for '{cache_key}': {e}")
@@ -881,17 +878,16 @@ async def get_tv_episode_metadata(
 
     _core.IN_MEMORY_METADATA_CACHE[cache_key] = meta_dict
     try:
-        new_entry = MetadataCache(
-            cache_key=cache_key,
-            title=meta_dict["title"] or clean_show,
-            media_type="tv_episode",
-            overview=meta_dict["overview"],
-            release_date=meta_dict["release_date"],
-            rating=meta_dict["rating"],
-            poster_path=meta_dict["poster_path"],
-            source=meta_dict["source"]
-        )
-        db.add(new_entry)
+        await insert_missing(db, MetadataCache, "cache_key", [{
+            "cache_key": cache_key,
+            "title": meta_dict["title"] or clean_show,
+            "media_type": "tv_episode",
+            "overview": meta_dict["overview"],
+            "release_date": meta_dict["release_date"],
+            "rating": meta_dict["rating"],
+            "poster_path": meta_dict["poster_path"],
+            "source": meta_dict["source"]
+        }])
         await db.commit()
     except Exception as e:
         _core.logger.warning(f"Failed to persist episode metadata cache entry for '{cache_key}': {e}")
