@@ -16,7 +16,7 @@ AI agents and LLMs can read the docs as plain Markdown: start at [llms.txt](http
 
 Cinebarn (formerly Reelhouse, and before that Media Manager) keeps the same code, settings and API. Only the name, logo and look changed.
 
-Documentation: **[docs.cinebarn.io](https://docs.cinebarn.io/)**. Start with the [quick start](https://docs.cinebarn.io/getting-started/), or see how it [compares with Seerr, Tautulli and Maintainerr](https://docs.cinebarn.io/user-guide/comparison/).
+Documentation: **[docs.cinebarn.io](https://docs.cinebarn.io/)**. Start with the [quick start](https://docs.cinebarn.io/getting-started/), or see how it [compares with Seerr, Tautulli and Maintainerr](https://docs.cinebarn.io/user-guide/comparison/). There are also guides to [Overseerr alternatives](https://docs.cinebarn.io/user-guide/overseerr-alternatives/), [Maintainerr alternatives](https://docs.cinebarn.io/admin-guide/maintainerr-alternatives/), [Tdarr alternatives](https://docs.cinebarn.io/admin-guide/tdarr-alternatives/) and [Radarr hardlinks](https://docs.cinebarn.io/admin-guide/radarr-sonarr-hardlinks/).
 
 ## Why use it
 

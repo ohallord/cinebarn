@@ -1,4 +1,5 @@
 ---
+title: "Fix nvidia-smi driver/library version mismatch"
 description: Fix an NVIDIA driver/library version mismatch that stalls H.265 transcoding and Plex or Jellyfin hardware encoding.
 ---
 

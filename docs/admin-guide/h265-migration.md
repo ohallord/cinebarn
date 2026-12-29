@@ -7,6 +7,8 @@ description: Convert H.264 and XviD files to HEVC with a GPU worker. Dry-run sav
 
 The migration re-encodes H.264 and XviD files to HEVC to reclaim space, using NVIDIA NVENC by default (Intel QSV and VAAPI are supported but not tested on real hardware). It runs as a separate host worker, `media-manager-transcoder.service`, that talks to the portal over HTTP and never opens the database.
 
+![H.265 migration page with the savings report](../screenshots/h265.png)
+
 ## Stages
 
 1. **Dry run.** A savings report shows what a conversion would free. Nothing is encoded.
@@ -35,3 +37,8 @@ ffmpeg -hide_banner -encoders | grep nvenc
 `python3 main.py transcode-worker --once` runs one job in the foreground for testing.
 
 A CPU mode exists (`TRANSCODE_ENCODER=software`, x265), but it is very slow and never picked automatically. If an unattended NVIDIA upgrade breaks the driver, see [NVIDIA driver mismatch](../runbooks/nvidia-driver-mismatch.md).
+
+## Related
+
+- [Tdarr, Unmanic and FileFlows compared](tdarr-alternatives.md)
+- [Free up disk space](free-up-disk-space.md)

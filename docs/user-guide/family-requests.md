@@ -30,5 +30,6 @@ People search in Cinebarn, see what you already have, and request the rest. Rada
 
 ## Related
 
+- [Overseerr alternatives compared](overseerr-alternatives.md)
 - [Requests and discovery](requests-and-discovery.md)
 - [Cinebarn compared with Seerr (Overseerr and Jellyseerr)](comparison.md), whose permission system is more detailed

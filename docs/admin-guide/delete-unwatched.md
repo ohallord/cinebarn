@@ -10,6 +10,8 @@ Cinebarn reads play counts from your media servers and suggests titles that were
 !!! warning
     Deletion removes the files from disk and cannot be undone.
 
+![Cleanup wizard listing unwatched titles](../screenshots/cleanup.png)
+
 ## Before you start
 
 [Connect Plex, Emby or Jellyfin](connecting-services.md#plex-emby-and-jellyfin) so there are play counts to read. A title that has not been synced yet is never suggested, and a series is suggested only when every episode has play data.
@@ -31,4 +33,4 @@ Cinebarn does not tell Radarr or Sonarr about a deletion. Unmonitor the title th
 
 - [Free up disk space](free-up-disk-space.md)
 - [Find and remove duplicate movies](find-duplicate-movies.md)
-- [Cinebarn compared with Maintainerr](../user-guide/comparison.md), which can delete on a rule schedule
+- [Maintainerr, Janitorr and Reclaimerr compared](maintainerr-alternatives.md), if you want deletion to run on rules
