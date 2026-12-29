@@ -1,5 +1,5 @@
 ---
-title: Overseerr, Jellyseerr and Maintainerr alternatives compared with Cinebarn
+title: "Compared with Seerr, Tautulli and Maintainerr"
 description: A factual comparison of Cinebarn with Seerr (Overseerr and Jellyseerr), Tautulli, Maintainerr, Sonarr, Radarr, Jellyfin and Plex. What each does, and when to pick another tool.
 ---
 
@@ -8,6 +8,8 @@ description: A factual comparison of Cinebarn with Seerr (Overseerr and Jellysee
 Cinebarn overlaps with several well-known self-hosted tools, and works alongside most of them. This page says what each tool does according to its own project page, what Cinebarn does differently, and when another tool is the better pick.
 
 Facts about other projects come from their READMEs and docs, checked in December 2026. Projects change, so check the linked source before you rely on a row. Where a project's own pages did not confirm a feature, this page does not claim it.
+
+Choosing between tools for one job? See [Overseerr alternatives](overseerr-alternatives.md), [Maintainerr alternatives](../admin-guide/maintainerr-alternatives.md) or [Tdarr alternatives](../admin-guide/tdarr-alternatives.md).
 
 ## At a glance
 

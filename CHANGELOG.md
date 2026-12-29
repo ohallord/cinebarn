@@ -4,6 +4,10 @@ User-visible changes to Cinebarn should be recorded here. The layout follows [Ke
 
 ## [Unreleased]
 
+### Added
+
+- Documentation: Overseerr, Maintainerr and Tdarr alternatives compared, and a guide to Radarr and Sonarr hardlinks.
+
 ## v1.66.6 to v1.67.3
 
 ### Security

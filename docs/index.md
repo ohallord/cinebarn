@@ -35,6 +35,10 @@ It has a FastAPI backend, a plain JavaScript single-page app, and SQLite or Post
 | Delete what nobody watches | [Delete unwatched titles](admin-guide/delete-unwatched.md) |
 | Let family request titles | [Requests for family and friends](user-guide/family-requests.md) |
 | Import seedbox downloads | [Seedbox and Syncthing](admin-guide/seedbox-syncthing.md) |
+| Fix Radarr or Sonarr hardlinks | [Hardlinks not working](admin-guide/radarr-sonarr-hardlinks.md) |
+| Replace Overseerr or Jellyseerr | [Overseerr alternatives](user-guide/overseerr-alternatives.md) |
+| Choose a cleanup tool | [Maintainerr alternatives](admin-guide/maintainerr-alternatives.md) |
+| Choose an H.265 converter | [Tdarr alternatives](admin-guide/tdarr-alternatives.md) |
 | See how it differs from Seerr, Tautulli or Maintainerr | [Comparison](user-guide/comparison.md) |
 | Find an answer fast | [FAQ](faq.md) |
 

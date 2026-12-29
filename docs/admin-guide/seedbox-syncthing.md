@@ -1,5 +1,5 @@
 ---
-title: Move seedbox or Syncthing downloads into your library without downloading them again
+title: "Move seedbox or Syncthing downloads into your library"
 description: "Copy finished downloads from a Syncthing or seedbox folder into your Plex or Jellyfin library, check the copy, then free the space while keeping the filename."
 ---
 
@@ -31,5 +31,6 @@ Then install the watcher service. [Verified file mover](file-mover.md#set-it-up)
 
 ## Related
 
+- [Radarr or Sonarr hardlinks not working](radarr-sonarr-hardlinks.md)
 - [Verified file mover](file-mover.md)
 - [Watcher settings](../INSTALL.md#watcher-settings)

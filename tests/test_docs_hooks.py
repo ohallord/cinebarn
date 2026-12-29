@@ -1,6 +1,7 @@
 """The docs-site hooks (scripts/docs_hooks.py): llms.txt and structured data."""
 import importlib.util
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,6 +30,25 @@ class DocsFrontMatterTest(unittest.TestCase):
                 if sep and ": " in value and not value.startswith(('"', "'")):
                     bad.append(f"{path.relative_to(ROOT)}: {line[:60]}")
         self.assertEqual(bad, [])
+
+
+class DocsSearchMetadataTest(unittest.TestCase):
+    def test_every_nav_page_has_its_own_title_and_description(self):
+        # A page without a description falls back to the site-wide one, so search
+        # results show the same snippet for several pages.
+        nav = (ROOT / "mkdocs.yml").read_text(encoding="utf-8").split("\nnav:\n", 1)[1]
+        uris = re.findall(r": (\S+\.md)$", nav, flags=re.M)
+        self.assertGreater(len(uris), 20)
+        seen = {"title": {}, "description": {}}
+        for uri in uris:
+            block = hooks._FRONT_MATTER.match((ROOT / "docs" / uri).read_text(encoding="utf-8"))
+            self.assertIsNotNone(block, uri)
+            fields = dict(line.split(": ", 1) for line in block.group(0).splitlines() if ": " in line)
+            self.assertIn("description", fields, uri)
+            for key in seen:
+                value = fields.get(key, uri).strip("\"'")
+                self.assertNotIn(value, seen[key], f"{uri} repeats the {key} of {seen[key].get(value)}")
+                seen[key][value] = uri
 
 
 class DocsSiteUrlTest(unittest.TestCase):
