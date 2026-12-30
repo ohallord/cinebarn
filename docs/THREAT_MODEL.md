@@ -1,4 +1,5 @@
 ---
+title: "Threat model: protections, trust and out of scope"
 description: What Cinebarn protects, who it trusts and what it does not defend against.
 ---
 

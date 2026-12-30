@@ -1,4 +1,5 @@
 ---
+title: "System design: portal, watcher, worker and data model"
 description: "How Cinebarn is built: FastAPI portal, SQLite or Postgres, file watcher, H.265 worker, integrations and data model."
 ---
 

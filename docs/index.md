@@ -1,6 +1,6 @@
 ---
 title: "Cinebarn: self-hosted library manager for Radarr, Sonarr, Plex and Jellyfin"
-description: Self-hosted web portal for Radarr, Sonarr, Plex, Jellyfin and Emby libraries. Ranks duplicates, moves downloads with a verified copy, takes requests, and migrates to H.265 on the GPU.
+description: Self-hosted portal for Radarr, Sonarr, Plex, Jellyfin and Emby libraries. Ranks duplicates, verifies download copies, takes requests, and migrates to H.265.
 ---
 
 <p align="center"><img src="assets/logo.svg" width="96" alt="Cinebarn logo: a house on a shelf line, with a film reel in the gable and a play symbol for a door"></p>
@@ -36,6 +36,7 @@ It has a FastAPI backend, a plain JavaScript single-page app, and SQLite or Post
 | Let family request titles | [Requests for family and friends](user-guide/family-requests.md) |
 | Import seedbox downloads | [Seedbox and Syncthing](admin-guide/seedbox-syncthing.md) |
 | Fix Radarr or Sonarr hardlinks | [Hardlinks not working](admin-guide/radarr-sonarr-hardlinks.md) |
+| Convert the library to H.265 | [H.265 migration](admin-guide/h265-migration.md) |
 | Replace Overseerr or Jellyseerr | [Overseerr alternatives](user-guide/overseerr-alternatives.md) |
 | Choose a cleanup tool | [Maintainerr alternatives](admin-guide/maintainerr-alternatives.md) |
 | Choose an H.265 converter | [Tdarr alternatives](admin-guide/tdarr-alternatives.md) |

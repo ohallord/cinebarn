@@ -1,13 +1,13 @@
 {
   "brand": "Cinebarn",
   "files": {
-    "cleanup.png": "d1c86139c755ff20c226976bb72f022c63e488910292f9a6772274ca0b4f72ac",
-    "duplicates.png": "0da91460bba53b6902aff1fd5297d1ab83515c2b4c1f70b326a70e74da7f975d",
-    "h265.png": "f8887f45507f2a1b9079420ea4620470e0299e95af6b9402721127a3878cd90e",
-    "library-tv.png": "12f00d43fd769195a499c23cf44d40deed84fed1f15d82e2f20de149f6104c74",
-    "library.png": "b7af1da575e01f9189e89edfafa0bb48410c23bafb8727976d8193b550454401",
-    "login.png": "b6b3f330660c6294fdfc79db836ba903d661b984233e1e4aaafe1eb5e91da09a",
-    "logs.png": "b1202ecb1447c1ddf19a86884502dda21761f200fd46624271079312b95e3397",
-    "mobile-library.png": "e1e08e2b727363fdd6f2cd410e2f4fab3379224125adbadefa78f765d9dea1db"
+    "cleanup.png": "c8f2a43b27fec7f7010268e402af3e2ef3f644e80abd13c9681ce8df771d27dc",
+    "duplicates.png": "24454cb4f9c3a959066b79d017034d8de2abd331189125f8fff8d31202e6754f",
+    "h265.png": "477005f8c55c99dd2c50fcb079eca1a4a82967710303d6814ab937f15a8d8e63",
+    "library-tv.png": "4f04c6b69f32dadc9c2337f2eda6f733c61c1577d5f0d1826afc82aa14e2bce3",
+    "library.png": "37d4b2662763cd6c0c720bac521dedffe69721afd613abd01b90c9b1a60f3ba7",
+    "login.png": "4b3b5c49906cf736010ac810c0fa9632b5fc87cdb7e5749d0f4ceaad9485a49f",
+    "logs.png": "83a859002bfdfcee1be04de0f1c5e4ed4926e05f8d9bfce64051940733835443",
+    "mobile-library.png": "85756b2688611efd915ba5966ed55d9ee836445c17bd90965b93e58bf063b0f6"
   }
 }

@@ -1,4 +1,5 @@
 ---
+title: "Install with Docker, Helm or systemd"
 description: Install Cinebarn with Docker, Helm on Kubernetes, or systemd, including the file watcher and the GPU H.265 transcode worker.
 ---
 

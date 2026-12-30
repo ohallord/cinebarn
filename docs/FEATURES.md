@@ -1,4 +1,5 @@
 ---
+title: "Feature list: library scan, duplicates, requests and H.265"
 description: "Every Cinebarn feature: library scan, duplicate ranking, requests with approval, verified file mover, cleanup wizard, H.265 migration and sign-in options."
 ---
 
