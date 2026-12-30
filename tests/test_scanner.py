@@ -8,7 +8,7 @@ from unittest.mock import patch
 from media_manager.database import SyncSessionLocal
 from media_manager.models import MediaItem, MonitoredDirectory
 from media_manager.metadata import PROBE_VERSION
-from media_manager.scanner import delete_media_item_by_path, guess_int, guess_text, process_file, scan_all
+from media_manager.scanner import delete_media_item_by_path, guess_int, guess_text, infer_media_type, process_file, scan_all
 
 FAKE_METADATA = {
     "path": "unused", "format_name": "matroska", "duration": 100.0, "size": 12345,
@@ -24,6 +24,26 @@ class TestGuessFields(unittest.TestCase):
         self.assertEqual(guess_int(guess, "season"), 2)
         self.assertIsNone(guess_int(guess, "episode"))
         self.assertEqual(guess_text({}, "title", "fallback"), "fallback")
+
+
+class TestInferMediaType(unittest.TestCase):
+    def test_tv_folder_names(self):
+        for folder in ("tv", "TV", "TvShows", "TV Shows", "tv-shows", "tv_shows", "TV Series",
+                       "TvShows2", "TvShows8tb", "tv-4k"):
+            with self.subTest(folder=folder):
+                self.assertEqual(infer_media_type(f"/mnt/{folder}/Show/Movie.mkv", "movie"), "tv")
+
+    def test_letters_tv_inside_a_name_are_not_a_tv_folder(self):
+        for path in ("/tmp/x7kytv0i/Film (2020).mkv", "/tmp/tmpa0rjrtvr/Film (2020).mkv",
+                     "/mnt/Movies8tb/Fruitvale Station (2013)/Fruitvale Station.mkv",
+                     "/mnt/Movies/Film.2020.HDTV/Film.2020.HDTV.mkv", "/data/film/tv", "/tmp/tv-083558/Film.mkv"):
+            with self.subTest(path=path):
+                self.assertEqual(infer_media_type(path, "movie"), "movie")
+
+    def test_falls_back_to_movie_folder_then_guess(self):
+        self.assertEqual(infer_media_type("/mnt/Movies/Film 1x01.mkv", "episode"), "movie")
+        self.assertEqual(infer_media_type("/data/Show.S01E01.HDTV.mkv", "episode"), "tv")
+        self.assertEqual(infer_media_type("/data/Film.mkv", None), "movie")
 
 
 class TestDeleteMediaItemByPath(unittest.TestCase):

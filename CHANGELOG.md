@@ -4,14 +4,14 @@ User-visible changes to Cinebarn should be recorded here. The layout follows [Ke
 
 ## [Unreleased]
 
+### Fixed
+
+- Docker: the container starts under a different user (`docker run --user`). It used to stop because it could not write its log file or image cache.
+
 ### Added
 
+- A prebuilt image for amd64 and arm64 at `ghcr.io/ohallord/cinebarn`, published with each release.
 - Documentation: Overseerr, Maintainerr and Tdarr alternatives compared, and a guide to Radarr and Sonarr hardlinks.
-
-### Changed
-
-- Documentation site: more specific titles on the overview pages, shorter meta descriptions where they ran past 160 characters, smaller screenshots, lazy-loaded screenshots below the first one on a page, and lowercase aliases for `/FEATURES/`, `/INSTALL/`, `/SYSTEM_DESIGN/` and `/THREAT_MODEL/`.
-- Hardlink guide: the opening now says Radarr or Sonarr hardlinks need the same filesystem, one parent mount, matching paths and write permission. The homepage also links to the H.265 migration guide.
 
 ## v1.66.6 to v1.67.3
 

@@ -143,21 +143,31 @@ def setup_logging(log_level=logging.INFO):
     console_handler.setFormatter(formatter)
     root_logger.addHandler(console_handler)
 
-    # Timed Rotating File Handler (rotates daily, retains 90 days)
-    file_handler = TimedRotatingFileHandler(
-        log_file,
-        when="midnight",
-        interval=1,
-        backupCount=90,
-        encoding="utf-8"
-    )
-    file_handler.setFormatter(formatter)
-    file_handler.suffix = "%Y-%m-%d"
-    root_logger.addHandler(file_handler)
+    # Timed Rotating File Handler (rotates daily, retains 90 days). The container
+    # may run as a user that cannot write here (`docker run --user`, Unraid).
+    file_error = None
+    try:
+        file_handler = TimedRotatingFileHandler(
+            log_file,
+            when="midnight",
+            interval=1,
+            backupCount=90,
+            encoding="utf-8"
+        )
+    except OSError as e:
+        file_error = e
+    else:
+        file_handler.setFormatter(formatter)
+        file_handler.suffix = "%Y-%m-%d"
+        root_logger.addHandler(file_handler)
 
     # DB Handler
     db_handler = PostgreSQLDBLogHandler()
     db_handler.setFormatter(formatter)
     root_logger.addHandler(db_handler)
+
+    if file_error:
+        logging.getLogger(__name__).warning(
+            "[LOG_FILE_UNAVAILABLE] Logging to the console and database only: %s", file_error)
 
     return root_logger

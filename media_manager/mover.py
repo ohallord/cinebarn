@@ -7,7 +7,7 @@ from media_manager.metadata import PROBE_VERSION, get_video_metadata
 from media_manager.quality import (
     _SEASON_DIR_RE, _series_key, calculate_quality_score, comparable_path_attrs, tv_series_key, tv_series_name,
 )
-from media_manager.scanner import guess_int, guess_text, process_file
+from media_manager.scanner import guess_int, guess_text, infer_media_type, process_file
 from media_manager.database import SyncSessionLocal
 from media_manager.models import MediaItem, FileMoveLog
 
@@ -94,9 +94,8 @@ def move_if_better(src_path: str, dest_dir: str, media_type: str = None, source_
         season = guess_int(guess, "season")
         episode = guess_int(guess, "episode")
         
-        m_type = media_type or guess.get("type", "movie")
-        if "tv" in src_path.lower() or "tvshows" in src_path.lower():
-            m_type = "tv"
+        # The configured type of the watched folder wins; the path only fills a gap.
+        m_type = media_type or infer_media_type(src_path, guess.get("type"))
 
         target_dir = dest_dir
         if m_type == "tv" and season is not None and episode is not None:

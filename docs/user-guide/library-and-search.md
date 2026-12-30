@@ -1,5 +1,5 @@
 ---
-title: "Library and search: filter, sort and find titles"
+title: Library and search
 description: Browse the Cinebarn library, filter by resolution, sort by quality or size, and search your own files and Radarr/Sonarr from one box.
 ---
 

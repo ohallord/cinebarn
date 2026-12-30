@@ -1,5 +1,5 @@
 ---
-title: "Admin guide: connect services, users and daily operation"
+title: Admin guide
 description: Run Cinebarn day to day. Connect services, set paths, manage users, and operate the file mover, cleanup wizard and H.265 worker.
 ---
 

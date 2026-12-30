@@ -1,6 +1,6 @@
 ---
 title: "Cinebarn: self-hosted library manager for Radarr, Sonarr, Plex and Jellyfin"
-description: Self-hosted portal for Radarr, Sonarr, Plex, Jellyfin and Emby libraries. Ranks duplicates, verifies download copies, takes requests, and migrates to H.265.
+description: Self-hosted web portal for Radarr, Sonarr, Plex, Jellyfin and Emby libraries. Ranks duplicates, moves downloads with a verified copy, takes requests, and migrates to H.265 on the GPU.
 ---
 
 <p align="center"><img src="assets/logo.svg" width="96" alt="Cinebarn logo: a house on a shelf line, with a film reel in the gable and a play symbol for a door"></p>
@@ -18,7 +18,7 @@ It has a FastAPI backend, a plain JavaScript single-page app, and SQLite or Post
 - The file mover copies, checks the size, and only then truncates the source. A failed check leaves the download alone and is logged.
 - Play counts from Plex, Emby and Jellyfin sit on every library card, and the cleanup wizard uses them to suggest unwatched titles. It never deletes by itself.
 - A GPU worker converts H.264 and XviD files to HEVC with a dry-run savings report first, and yields to anyone who is watching.
-- It runs from a clone, a Docker image, or the bundled Helm chart, and the phone layout installs as a home-screen app.
+- It runs from a clone, a published Docker image (amd64 and arm64), or the bundled Helm chart, and the phone layout installs as a home-screen app.
 - Sign in with a password, or with Plex, Jellyfin, Emby or an OpenID Connect provider if an admin turns them on. An authenticator app can be the second step.
 
 ## Start here
@@ -36,7 +36,6 @@ It has a FastAPI backend, a plain JavaScript single-page app, and SQLite or Post
 | Let family request titles | [Requests for family and friends](user-guide/family-requests.md) |
 | Import seedbox downloads | [Seedbox and Syncthing](admin-guide/seedbox-syncthing.md) |
 | Fix Radarr or Sonarr hardlinks | [Hardlinks not working](admin-guide/radarr-sonarr-hardlinks.md) |
-| Convert the library to H.265 | [H.265 migration](admin-guide/h265-migration.md) |
 | Replace Overseerr or Jellyseerr | [Overseerr alternatives](user-guide/overseerr-alternatives.md) |
 | Choose a cleanup tool | [Maintainerr alternatives](admin-guide/maintainerr-alternatives.md) |
 | Choose an H.265 converter | [Tdarr alternatives](admin-guide/tdarr-alternatives.md) |
