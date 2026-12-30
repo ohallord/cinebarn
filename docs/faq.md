@@ -1,5 +1,5 @@
 ---
-title: "FAQ: downloads, media servers, GPU and file deletion"
+title: FAQ
 description: Answers about Cinebarn. Does it download, which media servers work, is a GPU required, can it delete my files, and how it differs from Seerr and Maintainerr.
 ---
 

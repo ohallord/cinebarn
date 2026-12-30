@@ -178,17 +178,43 @@ under Connections, and Plex, Emby, and Jellyfin under Media servers.
 To run it with Docker instead:
 
 ```bash
-docker build -t media-manager .
-docker run -d --name media-manager -p 8088:8088 \
-  -e JWT_SECRET="$(openssl rand -hex 32)" \
+docker run -d --name cinebarn -p 8088:8088 \
   -e INITIAL_ADMIN_PASSWORD="$(openssl rand -base64 18)" \
-  -e DB_PATH=/config/media.db -v media-manager-config:/config \
+  -e DB_PATH=/config/media.db -v cinebarn-config:/config \
   -e MEDIA_DIRECTORIES=/media/Movies,/media/TvShows \
   -v /path/to/movies:/media/Movies -v /path/to/tv:/media/TvShows \
-  media-manager
+  ghcr.io/ohallord/cinebarn:latest
 ```
 
-Read the password back with `docker inspect` if you didn't note it. The Helm
+The image is built for amd64 and arm64. With Compose, save this as
+`compose.yaml`, put `INITIAL_ADMIN_PASSWORD=...` in a `.env` file next to it, and
+run `docker compose up -d`:
+
+```yaml
+services:
+  cinebarn:
+    image: ghcr.io/ohallord/cinebarn:latest
+    container_name: cinebarn
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    environment:
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:?set it in .env}
+      DB_PATH: /config/media.db
+      MEDIA_DIRECTORIES: /media/Movies,/media/TvShows
+    volumes:
+      - cinebarn-config:/config
+      - /path/to/movies:/media/Movies
+      - /path/to/tv:/media/TvShows
+
+volumes:
+  cinebarn-config:
+```
+
+To build the image yourself, run `docker build -t cinebarn:local .` in a clone and
+use that tag.
+
+Read the password back with `docker inspect cinebarn` if you didn't note it. The Helm
 chart in `k8s/helm/`, the systemd units, and the full configuration reference
 are in [docs/INSTALL.md](docs/INSTALL.md).
 

@@ -1,5 +1,4 @@
 ---
-title: "Feature list: library scan, duplicates, requests and H.265"
 description: "Every Cinebarn feature: library scan, duplicate ranking, requests with approval, verified file mover, cleanup wizard, H.265 migration and sign-in options."
 ---
 
@@ -103,7 +102,7 @@ Every scan records each file's real video codec, HDR format (SDR/HDR10/HLG/Dolby
 
 ## Docker and Kubernetes
 
-Dockerfile plus a complete Helm chart (`k8s/helm/`); see [INSTALL.md](INSTALL.md).
+A published image for amd64 and arm64 (`ghcr.io/ohallord/cinebarn`), the Dockerfile, and a complete Helm chart (`k8s/helm/`); see [INSTALL.md](INSTALL.md).
 
 ## CLI commands
 

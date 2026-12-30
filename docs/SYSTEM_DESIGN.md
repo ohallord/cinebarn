@@ -1,5 +1,4 @@
 ---
-title: "System design: portal, watcher, worker and data model"
 description: "How Cinebarn is built: FastAPI portal, SQLite or Postgres, file watcher, H.265 worker, integrations and data model."
 ---
 
@@ -572,6 +571,12 @@ episode title for season-folder files; matching on it made every new copy
 the series' season folder: an existing copy's (or same-season sibling's)
 folder, else a show folder in `dest_dir` with the same series key, else
 `<dest_dir>/<Series>/Season N/`. The mover never deletes the old copy.
+
+**Movie or TV**: a watched folder's `type` in `SOURCE_DIRECTORIES` always wins
+in the mover. Otherwise (and for every scanned file) `scanner.infer_media_type`
+looks for a whole folder name such as `tv`, `TvShows`, `TV Shows` or `TvShows2`,
+then for "movie" in the path, then uses guessit's type. The letters "tv" inside
+a name ("Fruitvale Station", "HDTV") do not count.
 
 **Mover compare**: a download is scored with its path and must beat every
 existing copy (`mover._compare_scores`). `quality.comparable_path_attrs`

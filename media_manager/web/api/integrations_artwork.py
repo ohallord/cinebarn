@@ -1,5 +1,6 @@
 """Image proxy, artwork and metadata endpoints (split from integrations.py)."""
 import os
+import tempfile
 import re
 import hashlib
 import io
@@ -29,8 +30,17 @@ logger = logging.getLogger("media_manager.web.api.integrations")
 router = _core.router
 
 # Directory for cached resized image thumbnails
-CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "media_manager", "imgproxy")
-os.makedirs(CACHE_DIR, exist_ok=True)
+def _make_cache_dir() -> str:
+    path = os.path.join(os.path.expanduser("~"), ".cache", "media_manager", "imgproxy")
+    try:
+        os.makedirs(path, exist_ok=True)
+        return path
+    except OSError:
+        # `docker run --user` with an unknown UID (Unraid) has no writable home.
+        return tempfile.mkdtemp(prefix="media_manager_imgproxy_")
+
+
+CACHE_DIR = _make_cache_dir()
 IN_MEMORY_THUMB_CACHE: Dict[str, bytes] = {}
 
 IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif")

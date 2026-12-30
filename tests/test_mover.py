@@ -144,6 +144,23 @@ class TestMoveIfBetter(_MoverTestBase):
         result = move_if_better(src, os.path.join(self.tmpdir.name, "tvshows_dest"), media_type=None)
         self.assertTrue(result)
 
+    @patch("media_manager.mover.process_file")
+    @patch("media_manager.mover.get_video_metadata", return_value=GOOD_METADATA)
+    def test_letters_tv_inside_a_name_do_not_override_movie(self, mock_meta, mock_process_file):
+        """Regression: a source under /tmp/x7kytv0i/ was compared with TV rows,
+        so the better movie copy was missed and the new file moved anyway."""
+        self._seed_existing("MoverTestMovie", score=999999)
+        for folder in ("x7kytv0i", "MoverTestMovie.2020.HDTV", "tv"):
+            for media_type in ("movie", None):
+                if folder == "tv" and media_type is None:
+                    continue
+                with self.subTest(folder=folder, media_type=media_type):
+                    os.makedirs(os.path.join(self.tmpdir.name, folder), exist_ok=True)
+                    src = self._make_src(os.path.join(folder, "MoverTestMovie (2020).mkv"))
+                    self.assertFalse(move_if_better(src, self.dest_dir, media_type=media_type))
+                    self.assertEqual(os.path.getsize(src), 1000)
+        mock_process_file.assert_not_called()
+
 
 class TestMoveIfBetterTvSeries(_MoverTestBase):
     """TV files are matched on series + season/episode and land in the show's

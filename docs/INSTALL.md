@@ -1,5 +1,4 @@
 ---
-title: "Install with Docker, Helm or systemd"
 description: Install Cinebarn with Docker, Helm on Kubernetes, or systemd, including the file watcher and the GPU H.265 transcode worker.
 ---
 
@@ -134,6 +133,10 @@ export SOURCE_DIRECTORIES='[
   {"from_dir": "/downloads/tv", "to_dir": "/mnt/TvShows", "type": "tv"}
 ]'
 ```
+`type` (`movie` or `tv`) decides what a download is compared with. The library scan
+has no such setting: it treats a file as TV when one of its folders is named like
+`tv`, `TvShows`, `TV Shows`, `TV Series` or `TvShows2`.
+
 The defaults in `config.py` are examples - **set this for your setup**,
 or the watcher will log
 warnings that those directories don't exist and do nothing.
@@ -219,27 +222,67 @@ WantedBy=multi-user.target
 
 ## Docker
 
+Each release is published as `ghcr.io/ohallord/cinebarn` for amd64 and arm64.
+`latest` is the newest release; pin a version with a tag such as `:1.69.0`.
+
 ```bash
-docker build -t media-manager:latest .
-docker run -d --name media-manager \
-  -p 8088:8088 \
-  -e JWT_SECRET="$(openssl rand -hex 32)" \
-  -e INITIAL_ADMIN_PASSWORD="a-real-password" \
-  -v media-manager-config:/config \
-  -e DB_PATH=/config/media.db \
-  -v /path/to/your/movies:/mnt/Movies \
-  -v /path/to/your/tv:/mnt/TvShows \
-  -e MEDIA_DIRECTORIES="/mnt/Movies,/mnt/TvShows" \
-  media-manager:latest
+docker run -d --name cinebarn -p 8088:8088 \
+  -e INITIAL_ADMIN_PASSWORD="$(openssl rand -base64 18)" \
+  -e DB_PATH=/config/media.db -v cinebarn-config:/config \
+  -e MEDIA_DIRECTORIES=/media/Movies,/media/TvShows \
+  -v /path/to/movies:/media/Movies -v /path/to/tv:/media/TvShows \
+  ghcr.io/ohallord/cinebarn:latest
 ```
 
+The same with Compose. Put `INITIAL_ADMIN_PASSWORD=...` in a `.env` file next to
+`compose.yaml`, then run `docker compose up -d`:
+
+```yaml
+services:
+  cinebarn:
+    image: ghcr.io/ohallord/cinebarn:latest
+    container_name: cinebarn
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    environment:
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:?set it in .env}
+      DB_PATH: /config/media.db
+      MEDIA_DIRECTORIES: /media/Movies,/media/TvShows
+    volumes:
+      - cinebarn-config:/config
+      - /path/to/movies:/media/Movies
+      - /path/to/tv:/media/TvShows
+
+volumes:
+  cinebarn-config:
+```
+
+`INITIAL_ADMIN_PASSWORD` only creates the first admin account. `JWT_SECRET` is
+left out on purpose: the app generates one and saves it in `/config`. If you set
+it yourself, use the same value every time you recreate the container, because
+saved integration keys are encrypted with it.
+
 The container runs as UID 1000, so the mounted library folders must be readable,
-and writable if the portal should change files, by that user. If you created the
-`media-manager-config` volume with an image built before `/config` was part of
-it, the volume is owned by root; fix it once:
+and writable if the portal should change files, by that user. To run as the user
+that owns your media, add `--user UID:GID` (`user: "UID:GID"` in Compose) and
+mount a host folder that user can write to at `/config`. Log lines then go to
+`docker logs` and the database, not to a log file in the container.
+
+If you ran an image you built yourself before, keep your existing config volume
+name and `JWT_SECRET` value when you switch to the published image. If that
+volume was created before `/config` was part of the image, it is owned by root;
+fix it once:
 
 ```bash
-docker run --rm -u 0 -v media-manager-config:/config media-manager:latest chown -R 1000:1000 /config
+docker run --rm -u 0 -v media-manager-config:/config ghcr.io/ohallord/cinebarn:latest chown -R 1000:1000 /config
+```
+
+To build the image from a clone, use the tag you build in place of the published
+one in the commands above:
+
+```bash
+docker build -t cinebarn:local .
 ```
 
 The watcher (`main.py watch`) isn't started by the container's default
@@ -256,14 +299,16 @@ For a generic install from this repo:
 
 ```bash
 helm install media-manager k8s/helm \
+  --set image.repository=ghcr.io/ohallord/cinebarn \
   --set-string secrets.JWT_SECRET="$(openssl rand -hex 32)" \
   --set-string secrets.INITIAL_ADMIN_PASSWORD="$(openssl rand -base64 18)"
 ```
 
 Key values to review in `k8s/helm/values.yaml` before installing (or override
 with `--set`):
-- `image.repository` / `image.tag` - where your built image lives (a local
-  tag, or a registry path)
+- `image.repository` / `image.tag` - set the repository to
+  `ghcr.io/ohallord/cinebarn` for the published image, or to a registry path
+  or local tag you built
 - `env.USE_POSTGRES` / `secrets.POSTGRES_URI` - only needed if you want
   Postgres instead of the default SQLite-on-a-PVC
 - `replicaCount` - keep `1` (default). More than one is only allowed with
@@ -370,7 +415,10 @@ sudo systemctl restart media-manager-transcoder   # if installed
 # restart your `serve` process
 ```
 
-**Docker:** rebuild the image and recreate the container.
+**Docker:** with Compose, run `docker compose pull && docker compose up -d`.
+Otherwise run `docker pull ghcr.io/ohallord/cinebarn:latest`, remove the container
+and run the same `docker run` command again. Keep the config volume. If you build
+the image yourself, rebuild it instead of pulling.
 
 **Kubernetes:** `helm upgrade media-manager k8s/helm` after pushing/pulling a
 new image tag.

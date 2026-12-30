@@ -173,5 +173,13 @@ class TestWorkerPaths(unittest.TestCase):
                 jobs.check_worker_paths(self.job, output, backup)
 
 
+class TestCacheDirFallback(unittest.TestCase):
+    def test_no_writable_home_uses_a_private_temp_dir(self):
+        with patch.object(art.os, "makedirs", side_effect=PermissionError(13, "denied")):
+            path = art._make_cache_dir()
+        self.addCleanup(os.rmdir, path)
+        self.assertTrue(os.access(path, os.W_OK))
+
+
 if __name__ == "__main__":
     unittest.main()

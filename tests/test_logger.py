@@ -94,5 +94,23 @@ class TestDbLogHandler(unittest.TestCase):
         self.assertEqual(_rows(), [f"{MARK} root"])
 
 
+class TestSetupLogging(unittest.TestCase):
+    def test_an_unwritable_log_file_does_not_stop_startup(self):
+        """`docker run --user 99:100` (Unraid) cannot write to /app."""
+        root = logging.getLogger()
+        saved, level = root.handlers[:], root.level
+        root.handlers = []
+        try:
+            with patch.object(logger_mod, "TimedRotatingFileHandler", side_effect=PermissionError(13, "denied")), \
+                    patch.object(logger_mod, "PostgreSQLDBLogHandler", return_value=logging.NullHandler()), \
+                    self.assertLogs("media_manager.logger", "WARNING") as logs:
+                logger_mod.setup_logging()
+            self.assertEqual([type(h) for h in root.handlers], [logging.StreamHandler, logging.NullHandler])
+        finally:
+            root.handlers = saved
+            root.setLevel(level)
+        self.assertIn("[LOG_FILE_UNAVAILABLE]", logs.output[0])
+
+
 if __name__ == "__main__":
     unittest.main()

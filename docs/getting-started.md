@@ -1,5 +1,5 @@
 ---
-title: "Quick start: install, sign in and run a library scan"
+title: Quick start
 description: Install Cinebarn from a clone or Docker, sign in, connect Radarr and Sonarr, and run your first library scan.
 ---
 
@@ -30,18 +30,50 @@ python3 main.py serve
 
 ## Option 2: Docker
 
+The image runs on amd64 and arm64.
+
 ```bash
-docker build -t media-manager .
-docker run -d --name media-manager -p 8088:8088 \
-  -e JWT_SECRET="$(openssl rand -hex 32)" \
+docker run -d --name cinebarn -p 8088:8088 \
   -e INITIAL_ADMIN_PASSWORD="$(openssl rand -base64 18)" \
-  -e DB_PATH=/config/media.db -v media-manager-config:/config \
+  -e DB_PATH=/config/media.db -v cinebarn-config:/config \
   -e MEDIA_DIRECTORIES=/media/Movies,/media/TvShows \
   -v /path/to/movies:/media/Movies -v /path/to/tv:/media/TvShows \
-  media-manager
+  ghcr.io/ohallord/cinebarn:latest
 ```
 
-Read the generated password back with `docker inspect media-manager` if you did not note it.
+Read the generated password back with `docker inspect cinebarn` if you did not note it.
+
+Or with Compose. Save this as `compose.yaml` in a new folder, not in a clone that already has a `.env`:
+
+```yaml
+services:
+  cinebarn:
+    image: ghcr.io/ohallord/cinebarn:latest
+    container_name: cinebarn
+    restart: unless-stopped
+    ports:
+      - "8088:8088"
+    environment:
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:?set it in .env}
+      DB_PATH: /config/media.db
+      MEDIA_DIRECTORIES: /media/Movies,/media/TvShows
+    volumes:
+      - cinebarn-config:/config
+      - /path/to/movies:/media/Movies
+      - /path/to/tv:/media/TvShows
+
+volumes:
+  cinebarn-config:
+```
+
+Then choose a password and start it:
+
+```bash
+echo "INITIAL_ADMIN_PASSWORD=$(openssl rand -base64 18)" > .env
+docker compose up -d
+```
+
+The database and the key that protects saved credentials live in the `cinebarn-config` volume, so keep it when you update. Running as another user, version tags and building the image yourself are covered in [Installation](INSTALL.md#docker).
 
 ## First login
 

@@ -1,4 +1,5 @@
 import os
+import re
 from typing import Optional
 import logging
 from datetime import datetime
@@ -22,6 +23,22 @@ def guess_int(guess, key):
     if isinstance(value, list):
         value = value[0] if value else None
     return int(value) if value is not None else None
+
+# A whole folder name: tv, TvShows, "TV Shows", tv-series, TvShows2, TvShows8tb, tv-4k.
+_TV_DIR_RE = re.compile(r"tv[\s._-]*(?:shows?|series)?[\s._-]*(?:\d{1,3}\s*(?:tb|k)?)?", re.IGNORECASE)
+
+
+def infer_media_type(path: str, guessed: Optional[str] = None) -> str:
+    """'tv' or 'movie' from the folders in path, else from guessit's type.
+
+    Folder names are matched whole: "tv" also occurs inside names such as
+    "Fruitvale Station", "HDTV" or a random temp folder."""
+    if any(_TV_DIR_RE.fullmatch(part) for part in os.path.dirname(path).split(os.sep)):
+        return "tv"
+    if "movie" in path.lower():
+        return "movie"
+    return "tv" if guessed == "episode" else "movie"
+
 
 def delete_media_item_by_path(path: str):
     """
@@ -110,11 +127,7 @@ def process_file(file_path: str, storage_volume: Optional[str] = None):
             logger.debug(f"Skipping sample file: {file_path}")
             return
 
-        media_type = guess.get("type", "movie")
-        if "tv" in file_path.lower() or "tvshows" in file_path.lower():
-            media_type = "tv"
-        elif "movie" in file_path.lower():
-            media_type = "movie"
+        media_type = infer_media_type(file_path, guess.get("type"))
 
         title = guess_text(guess, "title", os.path.splitext(os.path.basename(file_path))[0])
         season = guess_int(guess, "season")
