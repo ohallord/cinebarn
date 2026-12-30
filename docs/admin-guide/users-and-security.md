@@ -1,5 +1,5 @@
 ---
-title: Users and security
+title: "Users and security: accounts, 2FA and HTTPS"
 description: Manage Cinebarn accounts and 2FA, understand the fail-closed bootstrap, and put the portal behind HTTPS.
 ---
 

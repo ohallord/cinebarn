@@ -1,5 +1,5 @@
 ---
-title: Quick start
+title: "Quick start: install, sign in and run a library scan"
 description: Install Cinebarn from a clone or Docker, sign in, connect Radarr and Sonarr, and run your first library scan.
 ---
 

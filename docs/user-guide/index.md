@@ -1,5 +1,5 @@
 ---
-title: User guide
+title: "User guide: browse, search and request titles"
 description: How to browse the Cinebarn library, search, request movies and TV shows, and follow a request from requested to available.
 ---
 

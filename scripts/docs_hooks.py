@@ -1,8 +1,10 @@
 """MkDocs hooks that make the docs readable by search engines and LLM agents.
 
 Writes llms.txt (an index), llms-full.txt (every page in one file) and a plain
-Markdown copy of each page into the built site, and builds FAQ structured data.
-No imports from MkDocs, so the tests run without the docs toolchain.
+Markdown copy of each page into the built site, builds FAQ structured data,
+lazy-loads screenshots after the first one on a page, and publishes lowercase
+aliases for the uppercase reference paths. No imports from MkDocs, so the tests
+run without the docs toolchain.
 """
 from __future__ import annotations
 
@@ -11,6 +13,18 @@ import re
 from pathlib import Path
 
 _FRONT_MATTER = re.compile(r"\A---\n.*?\n---\n", re.S)
+_SCREENSHOT_IMG = re.compile(
+    r'(<img\b[^>]*\bsrc="[^"]*screenshots/[^"]+"[^>]*?)(/?>)',
+    re.I,
+)
+# GitHub Pages is case-sensitive, so /features/ 404s while /FEATURES/ works.
+# These aliases keep the uppercase URLs, sitemap entries and internal links.
+_CASE_ALIASES = {
+    "FEATURES": "features",
+    "INSTALL": "install",
+    "SYSTEM_DESIGN": "system_design",
+    "THREAT_MODEL": "threat_model",
+}
 _pages: dict = {}
 
 
@@ -45,6 +59,61 @@ def on_pre_build(config, **kwargs):
     _pages.clear()
 
 
+def lazy_load_screenshots(html: str) -> str:
+    """Keep the first screenshot eager; lazy-load later ones below the fold."""
+    seen = 0
+
+    def replace(match):
+        nonlocal seen
+        tag, end = match.group(1), match.group(2)
+        seen += 1
+        if seen == 1 or re.search(r"\bloading\s*=", tag, re.I):
+            return match.group(0)
+        return f'{tag} loading="lazy"{end}'
+
+    return _SCREENSHOT_IMG.sub(replace, html)
+
+
+def case_alias_html(canonical_url: str, label: str) -> str:
+    """A GitHub Pages stand-in for a lowercase path. Static hosts cannot send 301."""
+    return (
+        "<!DOCTYPE html>\n"
+        '<html lang="en">\n'
+        "<head>\n"
+        '  <meta charset="utf-8">\n'
+        f"  <title>{label}</title>\n"
+        f'  <link rel="canonical" href="{canonical_url}">\n'
+        f'  <meta http-equiv="refresh" content="0; url={canonical_url}">\n'
+        '  <meta name="robots" content="noindex">\n'
+        "</head>\n"
+        "<body>\n"
+        f'  <p>This page moved to <a href="{canonical_url}">{label}</a>.</p>\n'
+        "</body>\n"
+        "</html>\n"
+    )
+
+
+def write_case_aliases(site: Path, site_url: str) -> None:
+    """Publish lowercase copies of uppercase doc paths without moving the originals."""
+    base = site_url if site_url.endswith("/") else site_url + "/"
+    labels = {
+        "FEATURES": "Features",
+        "INSTALL": "Installation",
+        "SYSTEM_DESIGN": "System design",
+        "THREAT_MODEL": "Threat model",
+    }
+    for src, alias in _CASE_ALIASES.items():
+        original = site / src / "index.html"
+        if not original.is_file():
+            continue
+        target = site / alias
+        target.mkdir(parents=True, exist_ok=True)
+        (target / "index.html").write_text(
+            case_alias_html(f"{base}{src}/", labels[src]),
+            encoding="utf-8",
+        )
+
+
 def on_page_markdown(markdown, page, config, files, **kwargs):
     body = _FRONT_MATTER.sub("", markdown).strip() + "\n"
     _pages[page.file.src_uri] = (page.meta.get("title") or page.title,
@@ -52,6 +121,10 @@ def on_page_markdown(markdown, page, config, files, **kwargs):
     if page.file.src_uri == "faq.md":
         page.meta["faq_jsonld"] = faq_jsonld(body)
     return markdown
+
+
+def on_page_content(html, page, config, files, **kwargs):
+    return lazy_load_screenshots(html)
 
 
 def _nav_order(items):
@@ -77,3 +150,4 @@ def on_post_build(config, **kwargs):
         encoding="utf-8")
     full = "\n\n".join(f"<!-- {config['site_url']}{u} -->\n\n{_pages[u][2]}" for u in ordered)
     (site / "llms-full.txt").write_text(full, encoding="utf-8")
+    write_case_aliases(site, config["site_url"])

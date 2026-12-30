@@ -1,11 +1,20 @@
 ---
 title: "Radarr or Sonarr hardlinks not working: how to fix it"
-description: "Radarr and Sonarr copy instead of hardlinking when downloads and library are on different mounts. How to check, how to fix Docker paths, and what to do with two disks."
+description: "Radarr and Sonarr copy instead of hardlinking when downloads and library are on different mounts. How to check, fix Docker paths, and handle two disks."
 ---
 
 # Radarr or Sonarr hardlinks not working
 
-If every import takes a while and uses the disk space twice, Radarr or Sonarr is copying instead of hardlinking. A hardlink is a second name for the same file, so it uses no extra space. It works only when both names are on the same filesystem.
+If every import takes a while and uses the disk space twice, Radarr or Sonarr is copying instead of hardlinking. A hardlink is a second name for the same file, so it uses no extra space.
+
+Hardlinks work only when all of these are true:
+
+- The download and the library sit on the **same filesystem**. A hardlink cannot cross disks, shares or Docker volumes that the container sees as separate filesystems.
+- Docker mounts **one parent folder**, such as `/data`, into the download client, Radarr and Sonarr. Separate `/downloads` and `/movies` mounts look like two filesystems even on one disk.
+- Each app sees those folders at **matching paths**. If qBittorrent reports `/downloads` and Radarr looks in `/data/downloads`, the import cannot hardlink.
+- The Radarr or Sonarr user has **write permission** on the library folder, so it can create the second name.
+
+If any of those is missing, the import falls back to a full copy.
 
 ## Check whether a file is hardlinked
 
