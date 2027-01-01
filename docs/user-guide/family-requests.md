@@ -1,5 +1,5 @@
 ---
-title: Let friends and family request movies and TV shows for Plex or Jellyfin
+title: Let friends and family request movies for Plex or Jellyfin
 description: "Give friends and family accounts to request movies and TV shows through Radarr and Sonarr, with optional approval, quotas and an email when a title is ready."
 ---
 

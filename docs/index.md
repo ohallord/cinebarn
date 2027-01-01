@@ -1,5 +1,5 @@
 ---
-title: "Cinebarn: self-hosted library manager for Radarr, Sonarr, Plex and Jellyfin"
+title: "Cinebarn: self-hosted manager for Radarr, Sonarr, Plex and Jellyfin"
 description: Self-hosted web portal for Radarr, Sonarr, Plex, Jellyfin and Emby libraries. Ranks duplicates, moves downloads with a verified copy, takes requests, and migrates to H.265 on the GPU.
 ---
 

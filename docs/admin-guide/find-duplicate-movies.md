@@ -1,5 +1,5 @@
 ---
-title: Find and remove duplicate movies in Plex, Jellyfin and Radarr
+title: Find and remove duplicate movies in Plex and Jellyfin
 description: Find duplicate movies and TV episodes in a Plex, Jellyfin, Emby, Radarr or Sonarr library, keep the best quality copy, and preview every deletion first.
 ---
 
