@@ -1,5 +1,5 @@
 ---
-title: Convert a Plex or Jellyfin library to H.265 (HEVC) to save space
+title: Convert a Plex or Jellyfin library to H.265 (HEVC)
 description: Convert H.264 and XviD files to HEVC with a GPU worker. Dry-run savings report, pilot, full run, verification, kept originals and playback awareness.
 ---
 

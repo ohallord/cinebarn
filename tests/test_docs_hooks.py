@@ -50,6 +50,21 @@ class DocsSearchMetadataTest(unittest.TestCase):
                 self.assertNotIn(value, seen[key], f"{uri} repeats the {key} of {seen[key].get(value)}")
                 seen[key][value] = uri
 
+    def test_rendered_titles_are_short_enough_for_search_results(self):
+        # Bing flags a <title> over 70 characters. The theme adds the site name to
+        # every page except the home page, so the suffix counts too.
+        long = []
+        for path in sorted((ROOT / "docs").rglob("*.md")):
+            block = hooks._FRONT_MATTER.match(path.read_text(encoding="utf-8"))
+            title = re.search(r"^title: (.+)$", block.group(0), flags=re.M) if block else None
+            if not title:
+                continue
+            uri = path.relative_to(ROOT / "docs").as_posix()
+            rendered = title.group(1).strip("\"'") + ("" if uri == "index.md" else " - Cinebarn")
+            if len(rendered) >= 70:
+                long.append(f"{uri}: {len(rendered)}")
+        self.assertEqual(long, [])
+
 
 class DocsSiteUrlTest(unittest.TestCase):
     def test_robots_sitemap_matches_site_url(self):
